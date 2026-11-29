@@ -107,11 +107,23 @@
   
   $('cxRefreshQueue').addEventListener('click', fetchOrders);
 
-  function resetCheckout(o) {
-    document.querySelector('input[name="cxDiscount"][value="regular"]').checked = true;
-    ['cxDiscountId', 'cxDiscountName', 'cxCashIn', 'cxRefNo'].forEach((id) => { $(id).value = ''; });
-    updateRefCount();
-    const r = document.querySelector(`input[name="cxPayment"][value="${String(o.payPref).toLowerCase()}"]`);
+    function resetCheckout(o) {
+    const settled = o.status === 'done';
+
+    // A paid order shows what was actually charged, not a fresh guess.
+    const dType = settled && o.discount ? o.discount.type : 'regular';
+    const dRadio = document.querySelector(`input[name="cxDiscount"][value="${dType}"]`);
+    if (dRadio) { dRadio.checked = true; dRadio.dispatchEvent(new Event('change')); }
+
+    $('cxDiscountId').value = settled && o.discount ? o.discount.id : '';
+    $('cxDiscountName').value = settled && o.discount ? o.discount.name : '';
+
+    const paidCash = settled && o.payment && o.payment.method === 'cash';
+    $('cxCashIn').value = paidCash ? o.payment.cash : '';
+    $('cxRefNo').value = settled && o.payment && o.payment.method !== 'cash' ? o.payment.ref : '';
+
+    const method = settled && o.payment ? o.payment.method : String(o.payPref).toLowerCase();
+    const r = document.querySelector(`input[name="cxPayment"][value="${method}"]`);
     if (r) { r.checked = true; r.dispatchEvent(new Event('change')); }
   }
 
@@ -132,6 +144,11 @@
     $('cxPayBtn').disabled = !editable || !o.items.length;
     $('cxVoidBtn').disabled = !editable;
     $('cxPrintBtn').disabled = !has;
+
+    // A settled order is read-only: discount, payment and cash come from the record.
+    const locked = has && o.status === 'done';
+    document.querySelectorAll('input[name="cxDiscount"], input[name="cxPayment"], #cxDiscountId, #cxDiscountName, #cxCashIn, #cxRefNo')
+      .forEach((el) => { el.disabled = locked; });
 
     if (has) {
       $('cxOrderTitle').textContent = `Order ${o.id}`;
@@ -168,6 +185,12 @@
 
   // ---------- TOTALS ----------
   function totals() {
+    // Paid orders use the numbers stored with the payment, so a reprint never
+    // disagrees with the receipt - even if the discount settings changed since.
+    if (current && current.status === 'done' && current.totals) {
+      const { sub, disc, total } = current.totals;
+      return { sub, disc, total };
+    }
     const sub = current ? subtotal(current) : 0;
     const disc = Math.round(sub * DISCOUNT_RATE[checked('cxDiscount')] * 100) / 100;
     return { sub, disc, total: sub - disc };
