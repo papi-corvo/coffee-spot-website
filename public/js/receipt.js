@@ -11,7 +11,8 @@
     tin: '000-000-000-000',          
     website: '',
   };
-  const CASHIER = 'Maria S.';        
+    // Set by cashier.js from the login session. Falls back to a neutral label.
+  const cashierName = () => (typeof window.COFFEE_SPOT_CASHIER === 'string' && window.COFFEE_SPOT_CASHIER.trim()) || 'Cashier';        
   const VAT_REGISTERED = false;      
   const VAT_RATE = 0.12;
   const FOOTER_NOTE = 'Thank you! Come again.';
@@ -91,7 +92,7 @@
       ${row('Date', esc(dateStr))}
       ${row('Order type', esc(o.type))}
       ${row('Channel', 'Website')}
-      ${row('Cashier', esc(CASHIER))}
+      ${row('Cashier', esc(cashierName()))}
       ${row('Name', esc(name))}
       ${delivery}
       <hr>
@@ -138,7 +139,7 @@
     document.getElementById('rcpNo').textContent = o.receiptNo || 'N/A';
     document.getElementById('rcpOrderCode').textContent = o.id;
     document.getElementById('rcpDate').textContent = when.toLocaleString('en-PH');
-    document.getElementById('rcpCashier').textContent = CASHIER;
+    document.getElementById('rcpCashier').textContent = cashierName();
 
     // Populate Items
     document.getElementById('rcpItems').innerHTML = o.items.map(i => `

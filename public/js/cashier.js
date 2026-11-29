@@ -17,6 +17,28 @@
   let current = null;
   let voidKind = 'void';
 
+  // ---------- SESSION ----------
+  // The top bar must show whoever is actually logged in, never a typed-in name.
+  async function loadSession() {
+    try {
+      const res = await fetch('/api/auth/session');
+      if (res.status === 401) {
+        window.location.href = '/staff-login.html';
+        return;
+      }
+      if (!res.ok) throw new Error('Could not read the session.');
+
+      const { staff } = await res.json();
+      const name = staff && staff.name ? staff.name : 'Staff';
+
+      $('cxCashierName').textContent = name;
+      window.COFFEE_SPOT_CASHIER = name; // receipt.js reads this
+    } catch (err) {
+      console.error(err);
+      $('cxCashierName').textContent = 'Staff';
+    }
+  }
+
   // ---------- FETCHING FROM API ----------
   async function fetchOrders() {
     try {
@@ -292,6 +314,7 @@
   });
 
   // Startup
+  loadSession();
   syncTabs(); 
   fetchOrders();
 })();
