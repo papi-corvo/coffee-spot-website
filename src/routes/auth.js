@@ -4,6 +4,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { db } = require('../db/db');
 const { verifyAdmin } = require('../middleware/adminMiddleware');
+const { verifyToken } = require('../middleware/authMiddleware');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 
@@ -95,6 +96,11 @@ router.post('/admin-login', (req, res) => {
     console.error('Admin login error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
+});
+
+// GET: Who is signed in right now (cashier or admin)
+router.get('/session', verifyToken, (req, res) => {
+  res.json({ staff: { id: req.staff.id, name: req.staff.name, role: req.staff.role } });
 });
 
 // GET: Check if the current user is a valid Admin
