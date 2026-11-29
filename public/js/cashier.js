@@ -119,8 +119,15 @@
     $('cxDiscountName').value = settled && o.discount ? o.discount.name : '';
 
     const paidCash = settled && o.payment && o.payment.method === 'cash';
+    const paidWallet = settled && o.payment && o.payment.method !== 'cash';
     $('cxCashIn').value = paidCash ? o.payment.cash : '';
-    $('cxRefNo').value = settled && o.payment && o.payment.method !== 'cash' ? o.payment.ref : '';
+
+    // o.payment.ref is the merchant ref (P-2026-000001). The customer's typed
+    // wallet ref comes back separately as payment.customerRef. Rows saved before
+    // this remodel have no customerRef, so reuse their ref when it is not a P- ref.
+    const legacyRef = o.payment && o.payment.ref && !/^P-\d{4}-\d{6}$/.test(o.payment.ref) ? o.payment.ref : '';
+    $('cxRefNo').value = paidWallet ? (o.payment.customerRef || legacyRef) : '';
+    updateRefCount();
 
     const method = settled && o.payment ? o.payment.method : String(o.payPref).toLowerCase();
     const r = document.querySelector(`input[name="cxPayment"][value="${method}"]`);
@@ -133,8 +140,50 @@
     renderOrder(); renderQueue();
   }
 
+  const PAY_LABEL = { cash: 'Cash', gcash: 'GCash', maya: 'Maya' };
+
+  // The merchant row's value span has no id in the markup. Find it once by its
+  // own label, give it an id, and stop this from depending on HTML edits.
+  function merchantValueEl() {
+    const found = $('cxPaidMerchant');
+    if (found) return found;
+    const block = $('cxPaidBlock');
+    if (!block) return null;
+    const label = [...block.querySelectorAll('*')]
+      .find((n) => !n.children.length && /merchant\s*ref/i.test(n.textContent || ''));
+    const rowEl = label ? label.parentElement : null;
+    const value = rowEl ? rowEl.lastElementChild : null;
+    if (value && value !== label) { value.id = 'cxPaidMerchant'; return value; }
+    return null;
+  }
+
+  // Read-only summary shown instead of the payment fieldset once money is recorded.
+  function renderPaid(o) {
+    const p = o.payment || {};
+    const refs = p.refs || [];
+    const kind = (k) => refs.find((r) => (r.kind || r.ref_kind) === k) || null;
+    // hydrate() sends refs as { provider, kind, value, status, environment }.
+    const val = (r) => (r ? (r.ref_value || r.refValue || r.value || '') : '');
+    const provider = kind('payment_request');
+    const wallet = kind('wallet');
+    const sandbox = refs.some((r) => (r.environment || '') === 'sandbox');
+    const customerRef = p.customerRef || val(wallet);
+
+    $('cxPaidMethod').textContent = PAY_LABEL[p.method] || p.method || '-';
+    // The merchant value span has no id yet in employeeView.html, and writing to
+    // null froze the whole panel. Guard it until the id is added below.
+    const merchantEl = merchantValueEl();
+    if (merchantEl) merchantEl.textContent = (p.ref || '-') + (sandbox ? ' · Sandbox' : '');
+    $('cxPaidCustomer').textContent = customerRef || '-';
+    $('cxPaidCustomerRow').hidden = !customerRef;
+    $('cxPaidProvider').textContent = val(provider) || '-';
+    $('cxPaidProviderRow').hidden = !provider;
+  }
+
   function renderOrder() {
-    const o = current, has = !!o, editable = has && o.status !== 'done';
+    const o = current, has = !!o;
+    const paid = has && !!o.payment;
+    const editable = has && o.status !== 'done' && !paid;
 
     $('cxEmptyState').hidden = has;
     ['cxItemsTable', 'cxOrderMeta', 'cxNoteBox', 'cxOrderStatus'].forEach((id) => { $(id).hidden = !has; });
@@ -143,10 +192,29 @@
 
     $('cxPayBtn').disabled = !editable || !o.items.length;
     $('cxVoidBtn').disabled = !editable;
-    $('cxPrintBtn').disabled = !has;
+    $('cxPrintBtn').disabled = !has || !paid;
+
+    // Once money is recorded, the payment fieldset is replaced by a read-only
+    // summary so nobody can take a second payment on the same order.
+    // `hidden` alone loses to any display rule on these ids, so drive both
+    // blocks explicitly and never leave the previous order's values behind.
+    $('cxPaymentBlock').hidden = paid;
+    $('cxPaymentBlock').style.display = paid ? 'none' : '';
+    $('cxPaidBlock').hidden = !paid;
+    $('cxPaidBlock').style.display = paid ? '' : 'none';
+    if (paid) {
+      renderPaid(o);
+    } else {
+      ['cxPaidMerchant', 'cxPaidMethod', 'cxPaidCustomer', 'cxPaidProvider'].forEach((id) => {
+        const el = $(id);
+        if (el) el.textContent = '';
+      });
+      $('cxPaidCustomerRow').hidden = true;
+      $('cxPaidProviderRow').hidden = true;
+    }
 
     // A settled order is read-only: discount, payment and cash come from the record.
-    const locked = has && o.status === 'done';
+    const locked = has && (o.status === 'done' || paid);
     document.querySelectorAll('input[name="cxDiscount"], input[name="cxPayment"], #cxDiscountId, #cxDiscountName, #cxCashIn, #cxRefNo')
       .forEach((el) => { el.disabled = locked; });
 
@@ -198,7 +266,8 @@
 
   function recalc() {
     const { sub, disc, total } = totals();
-    const d = checked('cxDiscount');
+    const dEl = document.querySelector('input[name="cxDiscount"]:checked');
+    const d = dEl ? dEl.value : 'regular';
     $('cxSubtotal').textContent = peso(sub);
     $('cxDiscountLabel').textContent = d === 'regular' ? 'Discount' : `${d === 'pwd' ? 'PWD' : 'Senior'} discount (20%)`;
     $('cxDiscountAmount').textContent = '−' + peso(disc);
@@ -286,6 +355,7 @@
   // PAYMENT
   $('cxPayBtn').addEventListener('click', async () => {
     if (!current) return;
+    if (current.payment) return alert('This order is already paid.');
     const d = checked('cxDiscount'), method = checked('cxPayment'), t = totals();
     
     if (d !== 'regular' && !$('cxDiscountId').value.trim()) return alert("Enter the customer's ID number for the discount.");
@@ -303,7 +373,7 @@
         body: JSON.stringify({
           method: method,
           tenderedCentavos: Math.round((Number($('cxCashIn').value) || 0) * 100), // convert to centavos
-          referenceNo: $('cxRefNo').value.trim(),
+          walletRef: method === 'cash' ? '' : $('cxRefNo').value.trim(),
           discountType: d,
           discountId: d === 'regular' ? '' : $('cxDiscountId').value.trim(),
           discountName: d === 'regular' ? '' : $('cxDiscountName').value.trim()
@@ -313,27 +383,22 @@
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       
-      // 1. Get the payment method the cashier selected
-      const payMethod = document.querySelector('input[name="cxPayment"]:checked').value;
-      
-      // 2. Show the GCash-style receipt modal instead of the alert
-      window.CoffeeSpotReceipt.showModal(data, payMethod);
+      // 1. Pull the saved order back: it now carries payment.ref, customerRef and refs
+      await fetchOrders();
 
-      // 3. Refresh background data and enable print
-      fetchOrders(); 
-      $('cxPrintBtn').disabled = false; 
+      // 2. Show the receipt from the stored record, not the request we just sent
+      window.CoffeeSpotReceipt.showModal(current || data, method);
+
+      // 3. renderOrder() unlocks the print button once payment exists
     } catch (e) {
       alert("Payment Failed: " + e.message);
     }
   });
 
   $('cxPrintBtn').addEventListener('click', () => {
-  if (current) {
-    // Open the GCash modal for the selected order
+    if (!current) return alert('Please select an order first.');
+    if (!current.payment) return alert('Record the payment first, then print.');
     window.CoffeeSpotReceipt.showModal(current);
-  } else {
-    alert("Please select an order first.");
-  }
   });
 
   // Startup

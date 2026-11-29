@@ -48,7 +48,22 @@ function hydrate(rows) {
   const items = group(q(`SELECT * FROM order_items WHERE order_id IN (${ph}) ORDER BY id`), 'order_id');
   const opts = group(q(`SELECT o.* FROM order_item_options o JOIN order_items i ON i.id = o.order_item_id WHERE i.order_id IN (${ph}) ORDER BY o.id`), 'order_item_id');
   const disc = Object.fromEntries(q(`SELECT * FROM order_discounts WHERE order_id IN (${ph})`).map((r) => [r.order_id, r]));
-  const pay = Object.fromEntries(q(`SELECT p.*, s.name AS cashier_name FROM payments p LEFT JOIN staff s ON s.id = p.staff_id WHERE p.order_id IN (${ph})`).map((r) => [r.order_id, r]));
+  const pay = Object.fromEntries(q(`SELECT p.*, s.name AS cashier_name FROM payments p LEFT JOIN staff s ON s.id = p.staff_id AND COALESCE(s.role, '') <> 'admin' WHERE p.order_id IN (${ph})`).map((r) => [r.order_id, r]));
+  // Who accepted the order. This is a fact on the order, so a reprint by another
+  // staff member never borrows their name.
+  const acceptedBy = q(`SELECT h.order_id, s.name AS staff_name FROM status_history h
+                        JOIN staff s ON s.id = h.staff_id
+                        WHERE h.order_id IN (${ph}) AND h.to_status = 'accepted'
+                          AND h.staff_id IS NOT NULL AND COALESCE(s.role, '') <> 'admin'
+                        ORDER BY h.id DESC`)
+    .reduce((m, r) => { if (!(r.order_id in m)) m[r.order_id] = r.staff_name; return m; }, {});
+  // The person who last handled the order (accepted it, or marked it done).
+  // Website payments have no staff_id, so this is the only name we can print.
+  const handled = q(`SELECT h.order_id, s.name AS staff_name FROM status_history h
+                     JOIN staff s ON s.id = h.staff_id
+                     WHERE h.order_id IN (${ph}) AND h.staff_id IS NOT NULL
+                     ORDER BY h.id DESC`)
+    .reduce((m, r) => { if (!(r.order_id in m)) m[r.order_id] = r.staff_name; return m; }, {});
   const rec = Object.fromEntries(q(`SELECT * FROM receipts WHERE order_id IN (${ph})`).map((r) => [r.order_id, r]));
   const pref = group(q(`SELECT * FROM payment_provider_refs WHERE order_id IN (${ph}) ORDER BY id`), 'order_id');
 
@@ -90,10 +105,13 @@ function hydrate(rows) {
         customerRef: wallet ? wallet.value : (refNo && !official ? refNo : ''),
         refs,
       };
-      out.cashier = pay[o.id].cashier_name
-        || (pay[o.id].method === 'gcash' ? 'Online · GCash' : pay[o.id].method === 'maya' ? 'Online · Maya' : '');
+      // A payment has a cashier only when a staff member took it at the counter.
+      // Website payments have no staff_id, so there is nobody to name.
+      out.cashier = pay[o.id].cashier_name || null;
       out.paidAt = pay[o.id].paid_at;
+      out.acceptedBy = handled[o.id] || null;
     }
+    out.acceptedBy = acceptedBy[o.id] || null;
     if (rec[o.id]) out.receiptNo = rec[o.id].receipt_no;
     return out;
   });

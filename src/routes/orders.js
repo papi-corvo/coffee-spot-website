@@ -2,6 +2,17 @@ const express = require('express');
 const router = express.Router();
 const orderService = require('../db/orders');
 const {verifyToken} = require('../middleware/authMiddleware');
+const { db } = require('../db/db');
+
+// Orders are taken by employees. An admin account has its own pages and must
+// never be recorded as the person who accepted or paid for an order.
+function employeeOnly(req, res, next) {
+  const row = db.prepare('SELECT role FROM staff WHERE id = ?').get(req.staff && req.staff.id);
+  if (!row || row.role === 'admin') {
+    return res.status(403).json({ error: 'Only employee accounts can handle orders.' });
+  }
+  next();
+}
 
 // POST: Customer places an order
 router.post('/', (req, res) => {
@@ -36,7 +47,7 @@ router.get('/:code', verifyToken, (req, res) => {
 });
 
 // POST a payment for an order
-router.post('/:code/pay', verifyToken, (req, res) => {
+router.post('/:code/pay', verifyToken, employeeOnly, (req, res) => {
   try {
     const staffId = req.staff.id; // Assuming the staff ID is available in the token payload
     const paidOrder = orderService.payOrder(req.params.code, { ...req.body, staffId });
@@ -47,7 +58,7 @@ router.post('/:code/pay', verifyToken, (req, res) => {
 });
 
 // POST: Update order status (Accept, Reject, Void)
-router.post('/:code/status', verifyToken, (req, res) => {
+router.post('/:code/status', verifyToken, employeeOnly, (req, res) => {
   try {
     const { status, reason} = req.body;
     const staffId = req.staff.id; // Assuming the staff ID is available in the token payload

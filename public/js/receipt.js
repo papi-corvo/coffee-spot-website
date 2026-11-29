@@ -12,7 +12,13 @@
     website: '',
   };
     // Set by cashier.js from the login session. Falls back to a neutral label.
-  const cashierName = () => (typeof window.COFFEE_SPOT_CASHIER === 'string' && window.COFFEE_SPOT_CASHIER.trim()) || 'Cashier';        
+  const cashierName = () => (typeof window.COFFEE_SPOT_CASHIER === 'string' && window.COFFEE_SPOT_CASHIER.trim()) || 'Cashier';
+  // The person at the counter is whoever is logged in, so their name is what the
+  // receipt carries - whether the order came from the website or the till.
+  // The name on a receipt is the staff member who accepted the order, or the one
+  // who took the payment if it was settled without an explicit accept. It is
+  // never the person doing the reprint.
+  const cashierLabel = (o) => o.acceptedBy || o.cashier || cashierName();       
   const VAT_REGISTERED = false;      
   const VAT_RATE = 0.12;
   const FOOTER_NOTE = 'Thank you! Come again.';
@@ -33,7 +39,9 @@
   // 1. THERMAL PRINT BUILD LOGIC (Restored)
   // ==========================================
   function build(o) {
-    const paid = o.status === 'done';
+    // An online order is paid as soon as a payment row exists, even though it
+    // stays at new/accepted. Only legacy counter rows rely on the status.
+    const paid = !!o.payment || o.status === 'done';
     const t = amounts(o);
     const when = new Date(o.paidAt || Date.now());
     const dateStr = when.toLocaleString('en-PH', { year: 'numeric', month: 'short', day: '2-digit', hour: 'numeric', minute: '2-digit' });
@@ -67,7 +75,8 @@
         ${row('Paid via', esc(METHOD[p.method] || p.method))}
         ${p.method === 'cash'
           ? row('Cash received', peso(p.cash)) + row('Change', peso(Math.max(0, p.cash - t.total)))
-          : row('Reference no.', esc(p.ref))}`;
+          : row('Reference no.', esc(p.ref || '—') + (p.refs && p.refs.some((r) => (r.environment || '') === 'sandbox') ? ' · Sandbox' : '')) +
+            (p.customerRef ? row('Customer ref.', esc(p.customerRef)) : '')}`;
     }
 
     const delivery = (o.type === 'Delivery' && a) ? `
@@ -92,7 +101,7 @@
       ${row('Date', esc(dateStr))}
       ${row('Order type', esc(o.type))}
       ${row('Channel', 'Website')}
-      ${row('Cashier', esc(o.cashier || cashierName()))}
+      ${row('Cashier', esc(cashierLabel(o)))}
       ${row('Name', esc(name))}
       ${delivery}
       <hr>
@@ -139,7 +148,7 @@
     document.getElementById('rcpNo').textContent = o.receiptNo || 'N/A';
     document.getElementById('rcpOrderCode').textContent = o.id;
     document.getElementById('rcpDate').textContent = when.toLocaleString('en-PH');
-    document.getElementById('rcpCashier').textContent = o.cashier || cashierName();
+    document.getElementById('rcpCashier').textContent = cashierLabel(o);
 
     // Populate Items
     document.getElementById('rcpItems').innerHTML = o.items.map(i => `
@@ -152,7 +161,9 @@
 
     // Populate Totals
     document.getElementById('rcpSubtotal').textContent = peso(t.sub);
-    document.getElementById('rcpDiscount').textContent = '-' + peso(t.disc);
+    const dRow = document.getElementById('rcpDiscount');
+    dRow.textContent = '-' + peso(t.disc);
+    if (dRow.parentElement) dRow.parentElement.style.display = t.disc > 0 ? '' : 'none';
 
     // Name the discount and show the ID, the same as the thermal print does.
     const dType = o.discount && o.discount.type ? o.discount.type : 'regular';
@@ -188,8 +199,9 @@
       } else {
         cashRow.style.display = 'none';
         changeRow.style.display = 'none';
+        const sandbox = (o.payment.refs || []).some((r) => (r.environment || '') === 'sandbox');
         const ref = String(o.payment.ref || '').trim();
-        document.getElementById('rcpRef').textContent = ref;
+        document.getElementById('rcpRef').textContent = ref + (ref && sandbox ? ' · Sandbox' : '');
         refRow.style.display = ref ? 'flex' : 'none';
       }
     }

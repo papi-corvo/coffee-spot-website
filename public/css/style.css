@@ -4871,3 +4871,8 @@ body.order-setup-active { overflow: hidden; }
   .cs-pay-modal{padding:22px 16px 18px;max-height:92vh}
   .cs-qr-frame img{width:198px;height:198px}
 }
+
+/* Paid summary: keep the label intact, let long refs wrap on the value side. */
+.cx-paid .cx-total-row { align-items: start; gap: 0.75rem; }
+.cx-paid .cx-total-row > span:first-child { white-space: nowrap; flex: 0 0 auto; }
+.cx-paid .cx-total-row > span:last-child { text-align: right; overflow-wrap: anywhere; word-break: break-word; font-variant-numeric: tabular-nums; }
