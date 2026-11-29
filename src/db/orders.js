@@ -74,7 +74,8 @@ function hydrate(rows) {
     if (disc[o.id]) out.discount = { type: disc[o.id].type, id: disc[o.id].id_number, name: disc[o.id].name_on_id || '' };
     if (pay[o.id]) {
       out.payment = { method: pay[o.id].method, cash: (pay[o.id].tendered_centavos || 0) / 100, ref: pay[o.id].reference_no || '' };
-      out.cashier = pay[o.id].cashier_name || '';
+      out.cashier = pay[o.id].cashier_name
+        || (pay[o.id].method === 'gcash' ? 'Online · GCash' : pay[o.id].method === 'maya' ? 'Online · Maya' : '');
       out.paidAt = pay[o.id].paid_at;
     }
     if (rec[o.id]) out.receiptNo = rec[o.id].receipt_no;
@@ -155,11 +156,11 @@ function createOrder(input) {
     const lines = priceLines(input?.items);
     const orderId = db.prepare(
       'INSERT INTO orders (code, status, order_type, receiver_name, phone, pay_pref, note) VALUES (?, ?, ?, ?, ?, ?, ?)'
-    ).run(newCode(), 'new', h.type, h.receiverName, h.phone, h.payPref, h.note).lastInsertRowid;
+    ).run(newCode(), h.payPref === 'cash' ? 'new' : 'pending', h.type, h.receiverName, h.phone, h.payPref, h.note).lastInsertRowid;
     if (h.address) db.prepare('INSERT INTO delivery_addresses (order_id, full_name, phone, street, barangay, city, notes) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(orderId, h.address.fullName, h.address.phone || null, h.address.street, h.address.barangay, h.address.city, h.address.notes || null);
     insertLines(orderId, lines);
-    history(orderId, null, 'new', null, 'Order placed');
+    history(orderId, null, h.payPref === 'cash' ? 'new' : 'pending', null, h.payPref === 'cash' ? 'Order placed' : 'Awaiting online payment');
     return hydrate([db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId)])[0];
   })();
 }

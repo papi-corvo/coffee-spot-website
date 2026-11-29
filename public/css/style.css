@@ -4826,3 +4826,48 @@ body.order-setup-active { overflow: hidden; }
   color: var(--espresso);
   box-shadow: 0 0 0 1px var(--caramel);
 }
+
+/* ===== QR PAYMENT: confirm details -> scan ===== */
+.cs-pay-overlay{position:fixed;inset:0;background:rgba(24,10,5,.62);opacity:0;visibility:hidden;transition:opacity .2s ease,visibility .2s ease;z-index:120}
+.cs-pay-overlay.open{opacity:1;visibility:visible}
+
+.cs-pay-modal{position:fixed;top:50%;left:50%;width:min(520px,calc(100% - 28px));max-height:88vh;overflow:auto;transform:translate(-50%,-46%);background:#fffdf9;color:#2b1b12;border-radius:22px;padding:26px 24px 22px;box-shadow:0 30px 70px rgba(30,12,6,.35);opacity:0;visibility:hidden;transition:opacity .22s ease,transform .22s ease,visibility .22s ease;z-index:121}
+.cs-pay-modal.open{opacity:1;visibility:visible;transform:translate(-50%,-50%)}
+.cs-pay-modal h3{margin:6px 0 4px;font-size:1.3rem;letter-spacing:-.01em}
+.cs-pay-kicker{display:inline-block;font-size:.66rem;letter-spacing:.16em;font-weight:700;color:#9a6b4a}
+.cs-pay-sub{margin:0 0 14px;font-size:.86rem;line-height:1.5;color:#7a6252}
+.cs-pay-close{position:absolute;top:12px;right:12px;width:34px;height:34px;border:0;border-radius:50%;background:rgba(58,23,16,.07);color:#3a1710;font-size:20px;line-height:1;cursor:pointer}
+.cs-pay-close:hover{background:rgba(58,23,16,.14)}
+
+.cs-pay-summary{display:flex;flex-direction:column;gap:8px;margin:14px 0 16px;padding:14px 16px;border:1px solid rgba(58,23,16,.12);border-radius:16px;background:#fff}
+.cs-pay-row{display:flex;justify-content:space-between;gap:14px;font-size:.87rem}
+.cs-pay-row span:first-child{color:#8a7263}
+.cs-pay-row span:last-child{text-align:right;font-weight:600;color:#2b1b12}
+.cs-pay-row.is-total{border-top:1px dashed rgba(58,23,16,.18);padding-top:9px;margin-top:2px;font-size:.95rem}
+.cs-pay-row.is-total span:last-child{font-size:1.05rem;color:#3a1710}
+.cs-pay-items{display:flex;flex-direction:column;gap:4px;font-size:.85rem;color:#4a352a}
+.cs-pay-items .cs-pay-row span:last-child{font-weight:500;color:#8a7263}
+
+.cs-pay-error{min-height:18px;margin:0 0 8px;font-size:.8rem;font-weight:600;color:#b3261e}
+.cs-pay-actions{display:flex;gap:10px}
+.cs-pay-primary{flex:1;padding:13px 18px;border:0;border-radius:13px;background:#3a1710;color:#fff;font-size:.9rem;font-weight:700;letter-spacing:.02em;cursor:pointer;transition:background .15s ease,opacity .15s ease}
+.cs-pay-primary:hover{background:#4d1f15}
+.cs-pay-primary[disabled]{opacity:.55;cursor:not-allowed}
+.cs-pay-ghost{flex:0 0 auto;padding:13px 16px;border:1.5px solid rgba(58,23,16,.18);border-radius:13px;background:transparent;color:#4a352a;font-size:.85rem;font-weight:600;cursor:pointer}
+.cs-pay-ghost:hover{border-color:rgba(58,23,16,.36)}
+
+.cs-pay-modal-qr{text-align:center}
+.cs-qr-frame{display:grid;place-items:center;margin:6px auto 12px;padding:14px;border-radius:20px;background:#fff;border:1px solid rgba(58,23,16,.12);width:fit-content;box-shadow:0 10px 26px rgba(58,23,16,.1)}
+.cs-qr-frame img{display:block;width:236px;height:236px;object-fit:contain}
+.cs-qr-amount{font-size:1.5rem;font-weight:800;letter-spacing:-.02em;color:#3a1710}
+.cs-qr-timer{margin-top:2px;font-size:.8rem;font-weight:600;color:#9a6b4a}
+.cs-qr-timer.is-low{color:#b3261e}
+.cs-qr-status{min-height:20px;margin:8px 0 4px;font-size:.84rem;color:#7a6252}
+.cs-qr-status.is-paid{color:#1f7a3d;font-weight:700}
+.cs-qr-status.is-failed{color:#b3261e;font-weight:700}
+.cs-qr-open{display:inline-block;margin:2px 0 12px;font-size:.8rem;font-weight:600;color:#3a1710;text-decoration:underline}
+
+@media (max-width:520px){
+  .cs-pay-modal{padding:22px 16px 18px;max-height:92vh}
+  .cs-qr-frame img{width:198px;height:198px}
+}
