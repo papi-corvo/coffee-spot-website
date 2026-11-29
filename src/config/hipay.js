@@ -49,9 +49,63 @@ async function createQr({ amountCentavos, reference, purpose }) {
   return { ref: data.id, qr, status: data.status };
 }
 
-async function getStatus(ref) {
+// A paid payment request carries one entry per successful payment; that id is the
+// transaction reference the provider can be checked against later.
+function transactionIdOf(data) {
+  const list = Array.isArray(data && data.payments) ? data.payments : [];
+  const last = list.length ? list[list.length - 1] : null;
+  if (!last) return String((data && data.payment_id) || '').trim();
+  // The dashboard's "Reference number" (MOCKREF_… in sandbox) is what a checker
+  // searches for, so prefer it over the internal charge uuid.
+  const method = Array.isArray(last.payment_methods) ? last.payment_methods[0] : null;
+  return String(last.reference_number
+    || (method && method.reference_number)
+    || last.reference
+    || last.id || '').trim();
+}
+
+async function getPayment(ref) {
   const data = await call(`/v1/payment-requests/${encodeURIComponent(ref)}`);
-  return data.status;
+  const list = Array.isArray(data && data.payments) ? data.payments : [];
+  const last = list.length ? list[list.length - 1] : null;
+  return {
+    status: data && data.status,
+    transactionId: transactionIdOf(data),
+    chargeId: last ? String(last.id || '') : '',
+  };
+}
+
+/* The QR Ph "Reference number" the dashboard shows (MOCKREF_… in sandbox) lives on
+   the charge, not on the payment request. Best effort: the sale is already settled,
+   so a lookup failure must never block it. */
+function findReference(node, depth = 0) {
+  if (!node || typeof node !== 'object' || depth > 5) return '';
+  for (const value of Object.values(node)) {
+    if (typeof value === 'string' && /^MOCKREF_/i.test(value.trim())) return value.trim();
+  }
+  for (const [key, value] of Object.entries(node)) {
+    if (/^reference/i.test(key) && typeof value === 'string' && value.trim()) return value.trim();
+    if (value && typeof value === 'object') {
+      const found = findReference(value, depth + 1);
+      if (found) return found;
+    }
+  }
+  return '';
+}
+
+async function getChargeReference(chargeId) {
+  const id = String(chargeId || '').trim();
+  if (!id) return '';
+  try {
+    return findReference(await call(`/v1/charges/${encodeURIComponent(id)}`));
+  } catch (err) {
+    console.warn('[hipay] charge lookup failed:', err.message);
+    return '';
+  }
+}
+
+async function getStatus(ref) {
+  return (await getPayment(ref)).status;
 }
 
 function verifyWebhook(rawBody, signature) {
@@ -62,4 +116,4 @@ function verifyWebhook(rawBody, signature) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-module.exports = { configured, qrMethod, createQr, getStatus, verifyWebhook };
+module.exports = { configured, qrMethod, createQr, getPayment, getChargeReference, getStatus, verifyWebhook };

@@ -55,16 +55,23 @@ async function refresh(code) {
   if (intent.status === 'completed') return { code: o.code, orderStatus: o.status, status: 'completed' };
 
   const expired = Date.parse(intent.expires_at) < Date.now();
-  let status = intent.status;
+  let status = intent.status, transactionRef = '', chargeId = '';
 
   try {
-    status = await hipay.getStatus(intent.provider_ref);
+    const seen = await hipay.getPayment(intent.provider_ref);
+    status = seen.status;
+    transactionRef = seen.transactionId;
+    chargeId = seen.chargeId;
   } catch (err) {
     // Provider unreachable: report what we know, keep polling on the next request.
     if (expired) status = 'expired';
   }
 
-  if (status === 'completed') return { code: o.code, orderStatus: settle(intent).status, status };
+  if (status === 'completed') {
+    // The dashboard's Reference number (MOCKREF_…), not the internal charge uuid.
+    const providerRef = await hipay.getChargeReference(chargeId);
+    return { code: o.code, orderStatus: settle(intent, providerRef || transactionRef).status, status };
+  }
   if (status !== intent.status) {
     db.prepare('UPDATE online_payments SET status = ? WHERE id = ?').run(status, intent.id);
   }
@@ -72,9 +79,23 @@ async function refresh(code) {
 }
 
 /* ---------- record the sale ---------- */
-const settle = (intent) => db.transaction(() => {
+// One row per provider transaction, attached to the payment it paid for.
+function saveTransaction(orderId, paymentId, transactionRef) {
+  const txn = String(transactionRef || '').trim();
+  if (!txn) return;
+  const exists = db.prepare(`SELECT 1 FROM payment_provider_refs
+                             WHERE payment_id = ? AND ref_kind = 'transaction'`).get(paymentId);
+  if (exists) return;
+  orders.addProviderRef(orderId, { paymentId, provider: 'hitpay', kind: 'transaction',
+                                   value: txn, environment: ENV_NAME });
+}
+
+const settle = (intent, transactionRef = '') => db.transaction(() => {
   const already = db.prepare('SELECT 1 FROM payments WHERE order_id = ?').get(intent.order_id);
-  if (already) return db.prepare('SELECT * FROM orders WHERE id = ?').get(intent.order_id);
+  if (already) {
+    saveTransaction(intent.order_id, already.id, transactionRef);   // late webhook, ref still lands
+    return db.prepare('SELECT * FROM orders WHERE id = ?').get(intent.order_id);
+  }
 
   const o = db.prepare('SELECT * FROM orders WHERE id = ?').get(intent.order_id);
   const atm = new Date().toISOString();
@@ -96,6 +117,7 @@ const settle = (intent) => db.transaction(() => {
     orders.addProviderRef(o.id, { paymentId, provider: 'hitpay', kind: 'payment_request',
                                   value: intent.provider_ref, environment: ENV_NAME });
   }
+  saveTransaction(o.id, paymentId, transactionRef);
 
   issueReceipt(o, intent, merchantRef);
 
@@ -133,10 +155,10 @@ function issueReceipt(o, intent, merchantRef) {
 }
 
 /* ---------- webhook entry point ---------- */
-function completeFromWebhook(reference) {
+function completeFromWebhook(reference, transactionRef = '') {
   const intent = db.prepare('SELECT * FROM online_payments WHERE provider_ref = ?').get(reference);
   if (!intent) return false;
-  if (intent.status !== 'completed') settle(intent);
+  settle(intent, transactionRef);
   return true;
 }
 

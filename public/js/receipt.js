@@ -71,11 +71,15 @@
     let payment = '';
     if (paid && o.payment) {
       const p = o.payment;
+      const payRefs = p.refs || [];
+      const sandbox = payRefs.some((r) => (r.environment || '') === 'sandbox');
+      const txnRef = ((payRefs.find((r) => (r.kind || r.ref_kind) === 'transaction') || {}).value || '');
       payment = `<hr>
-        ${row('Paid via', esc(METHOD[p.method] || p.method))}
+        ${row('Paid via', esc(METHOD[p.method] || p.method) + (sandbox ? ' · Sandbox' : ''))}
         ${p.method === 'cash'
           ? row('Cash received', peso(p.cash)) + row('Change', peso(Math.max(0, p.cash - t.total)))
-          : row('Reference no.', esc(p.ref || '—') + (p.refs && p.refs.some((r) => (r.environment || '') === 'sandbox') ? ' · Sandbox' : '')) +
+          : row('Reference no.', esc(p.ref || '—')) +
+            (txnRef ? row('HitPay ref.', esc(txnRef)) : '') +
             (p.customerRef ? row('Customer ref.', esc(p.customerRef)) : '')}`;
     }
 
@@ -183,7 +187,11 @@
     // Populate Payment
     if (o.payment) {
       const methodUsed = payMethodOverride || o.payment.method;
-      document.getElementById('rcpPaymentMethod').textContent = (METHOD[methodUsed] || methodUsed).toUpperCase();
+      // The environment belongs to the payment, so it is tagged once, here - the
+      // same place the printed slip and the cashier panel put it.
+      const isSandbox = (o.payment.refs || []).some((r) => (r.environment || '') === 'sandbox');
+      document.getElementById('rcpPaymentMethod').textContent =
+        (METHOD[methodUsed] || methodUsed).toUpperCase() + (isSandbox ? ' · Sandbox' : '');
       
       const cashRow = document.getElementById('rcpCashRow');
       const changeRow = document.getElementById('rcpChangeRow');
@@ -196,13 +204,35 @@
         cashRow.style.display = 'flex';
         changeRow.style.display = 'flex';
         refRow.style.display = 'none';
+        const cashTxnRow = document.getElementById('rcpTxnRow');
+        if (cashTxnRow) cashTxnRow.style.display = 'none';
       } else {
         cashRow.style.display = 'none';
         changeRow.style.display = 'none';
-        const sandbox = (o.payment.refs || []).some((r) => (r.environment || '') === 'sandbox');
+        const refs = o.payment.refs || [];
+        const sandbox = refs.some((r) => (r.environment || '') === 'sandbox');
+        const txn = refs.find((r) => (r.kind || r.ref_kind) === 'transaction');
+        const txnValue = txn ? String(txn.value || txn.ref_value || '') : '';
         const ref = String(o.payment.ref || '').trim();
-        document.getElementById('rcpRef').textContent = ref + (ref && sandbox ? ' · Sandbox' : '');
+        // Sandbox is tagged once: on the provider transaction when we have one,
+        // otherwise on our own reference (sales recorded before we captured it).
+        document.getElementById('rcpRef').textContent = ref;
         refRow.style.display = ref ? 'flex' : 'none';
+
+        let txnRow = document.getElementById('rcpTxnRow');
+        if (!txnRow && refRow && refRow.parentNode) {
+          txnRow = document.createElement('div');
+          txnRow.id = 'rcpTxnRow';
+          txnRow.className = refRow.className;
+          txnRow.innerHTML = '<span style="flex:0 0 auto;white-space:nowrap;margin-right:12px">HitPay ref.</span>' +
+                             '<span id="rcpTxn" style="word-break:break-all;text-align:right"></span>';
+          refRow.parentNode.insertBefore(txnRow, refRow.nextSibling);
+        }
+        if (txnRow) {
+          txnRow.style.display = txnValue ? 'flex' : 'none';
+          const txnEl = document.getElementById('rcpTxn');
+          if (txnEl) txnEl.textContent = txnValue;
+        }
       }
     }
 

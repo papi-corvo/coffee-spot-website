@@ -142,7 +142,7 @@ function webhook(req, res) {
     let settled = false;
     if (status === 'completed') {
       for (const ref of refs) {
-        try { if (online.completeFromWebhook(ref)) { settled = true; break; } }
+        try { if (online.completeFromWebhook(ref, String(body.payment_id || ''))) { settled = true; break; } }
         catch (err) { console.error('[checkout] webhook settle failed for', ref, err.message); }
       }
       if (!settled && body.reference_number) settled = settleByOrderCode(String(body.reference_number));

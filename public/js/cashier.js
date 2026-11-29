@@ -165,19 +165,45 @@
     // hydrate() sends refs as { provider, kind, value, status, environment }.
     const val = (r) => (r ? (r.ref_value || r.refValue || r.value || '') : '');
     const provider = kind('payment_request');
+    const txn = kind('transaction');
+    const txnValue = val(txn);
     const wallet = kind('wallet');
     const sandbox = refs.some((r) => (r.environment || '') === 'sandbox');
     const customerRef = p.customerRef || val(wallet);
 
-    $('cxPaidMethod').textContent = PAY_LABEL[p.method] || p.method || '-';
+    // The environment belongs to the payment, so it is tagged once, here.
+    $('cxPaidMethod').textContent = (PAY_LABEL[p.method] || p.method || '-') + (sandbox ? ' · Sandbox' : '');
     // The merchant value span has no id yet in employeeView.html, and writing to
     // null froze the whole panel. Guard it until the id is added below.
     const merchantEl = merchantValueEl();
-    if (merchantEl) merchantEl.textContent = (p.ref || '-') + (sandbox ? ' · Sandbox' : '');
+    // Sandbox is tagged once, on the provider transaction when we have one.
+    if (merchantEl) merchantEl.textContent = p.ref || '-';
     $('cxPaidCustomer').textContent = customerRef || '-';
     $('cxPaidCustomerRow').hidden = !customerRef;
-    $('cxPaidProvider').textContent = val(provider) || '-';
+    // The employee quotes the merchant ref. HitPay's ids are long UUIDs that used
+    // to wrap over two lines, so show a short form and keep the full one on hover.
+    // Charge uuids are 36 characters and get shortened; MOCKREF_… is short enough
+    // to read whole.
+    const short = (s) => (s && s.length > 24 ? `${s.slice(0, 8)}…${s.slice(-4)}` : s);
+    const providerRef = val(provider);
+    $('cxPaidProvider').textContent = short(providerRef) || '-';
+    $('cxPaidProvider').title = providerRef;
     $('cxPaidProviderRow').hidden = !provider;
+
+    let txnRow = $('cxPaidTxnRow');
+    if (!txnRow && $('cxPaidProviderRow')) {
+      txnRow = document.createElement('div');
+      txnRow.id = 'cxPaidTxnRow';
+      txnRow.className = $('cxPaidProviderRow').className;
+      txnRow.innerHTML = '<span style="flex:0 0 auto;white-space:nowrap">HitPay ref.</span>' +
+                         '<span id="cxPaidTxn" style="word-break:break-all;text-align:right"></span>';
+      $('cxPaidProviderRow').parentNode.insertBefore(txnRow, $('cxPaidProviderRow').nextSibling);
+    }
+    if (txnRow) {
+      txnRow.hidden = !txnValue;
+      $('cxPaidTxn').textContent = short(txnValue);
+      $('cxPaidTxn').title = txnValue;
+    }
   }
 
   function renderOrder() {
