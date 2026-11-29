@@ -7,6 +7,7 @@ const hipay = require('../config/hipay');
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 const TTL_MINUTES = 15;
 const LABEL = { gcash: 'GCash', maya: 'Maya' };
+const ENV_NAME = /sandbox/i.test(process.env.HITPAY_API_URL || '') ? 'sandbox' : 'live';
 
 const rowByCode = (code) => {
   const row = db.prepare('SELECT * FROM orders WHERE code = ?').get(String(code).trim().toUpperCase());
@@ -35,7 +36,12 @@ function start(code) {
     db.prepare(`INSERT INTO online_payments (order_id, provider_ref, method, amount_centavos, qr_code, expires_at)
                 VALUES (?, ?, ?, ?, ?, ?)`)
       .run(o.id, qr.ref, o.pay_pref, totals.totalCentavos, qr.qr, expiresAt);
-    return { code: o.code, method: o.pay_pref, amount: totals.total, qr: qr.qr, expiresAt };
+
+    // The provider's reference exists from the start, labelled as not yet paid.
+    orders.addProviderRef(o.id, { provider: 'hitpay', kind: 'payment_request',
+                                  value: qr.ref, status: 'waiting', environment: ENV_NAME });
+
+    return { code: o.code, method: o.pay_pref, amount: totals.total, qr: qr.qr, expiresAt, providerRef: qr.ref };
   });
 }
 
@@ -76,11 +82,22 @@ const settle = (intent) => db.transaction(() => {
   db.prepare('UPDATE online_payments SET status = ?, paid_at = ? WHERE id = ?').run('completed', atm, intent.id);
 
   // Same shape the counter writes, minus a staff member: the wallet paid it.
-  db.prepare(`INSERT INTO payments (order_id, method, amount_centavos, tendered_centavos, change_centavos, reference_no, staff_id)
+  const merchantRef = orders.nextPaymentRef();
+  const paymentId = db.prepare(`INSERT INTO payments (order_id, method, amount_centavos, tendered_centavos, change_centavos, reference_no, staff_id)
               VALUES (?, ?, ?, ?, ?, ?, NULL)`)
-    .run(o.id, intent.method, intent.amount_centavos, intent.amount_centavos, 0, intent.provider_ref);
+    .run(o.id, intent.method, intent.amount_centavos, intent.amount_centavos, 0, merchantRef).lastInsertRowid;
 
-  issueReceipt(o, intent);
+  // The HitPay ref we stored at /start is now confirmed and linked to the payment.
+  const linked = db.prepare(`UPDATE payment_provider_refs
+                                SET payment_id = ?, status = 'confirmed', confirmed_at = ?
+                              WHERE order_id = ? AND status = 'waiting'`)
+    .run(paymentId, atm, o.id).changes;
+  if (!linked) {
+    orders.addProviderRef(o.id, { paymentId, provider: 'hitpay', kind: 'payment_request',
+                                  value: intent.provider_ref, environment: ENV_NAME });
+  }
+
+  issueReceipt(o, intent, merchantRef);
 
   if (o.status === 'pending') {
     db.prepare(`UPDATE orders SET status = 'new', updated_at = ${NOW} WHERE id = ?`).run(o.id);
@@ -90,7 +107,7 @@ const settle = (intent) => db.transaction(() => {
   return db.prepare('SELECT * FROM orders WHERE id = ?').get(o.id);
 })();
 
-function issueReceipt(o, intent) {
+function issueReceipt(o, intent, merchantRef) {
   const exists = db.prepare('SELECT 1 FROM receipts WHERE order_id = ?').get(o.id);
   if (exists) return;
 
@@ -106,7 +123,7 @@ function issueReceipt(o, intent) {
   const totals = orders.quoteTotals(o.code, 'regular');
   const snapshot = {
     shop: settings.all(), receipt_no: receiptNo, order_code: o.code, date: new Date().toISOString(),
-    cashier_id: null, paid_online: intent.method, provider_ref: intent.provider_ref,
+    cashier_id: null, paid_online: intent.method, provider_ref: intent.provider_ref, merchant_ref: merchantRef || null,
     items, totals, payment: { method: intent.method, amount: intent.amount_centavos / 100 },
   };
 
