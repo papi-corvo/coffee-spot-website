@@ -153,6 +153,20 @@
     // Populate Totals
     document.getElementById('rcpSubtotal').textContent = peso(t.sub);
     document.getElementById('rcpDiscount').textContent = '-' + peso(t.disc);
+
+    // Name the discount and show the ID, the same as the thermal print does.
+    const dType = o.discount && o.discount.type ? o.discount.type : 'regular';
+    document.getElementById('rcpDiscountLabel').textContent = DISCOUNT[dType] || 'Discount';
+
+    const dIdRow = document.getElementById('rcpDiscountIdRow');
+    if (dType !== 'regular' && o.discount) {
+      document.getElementById('rcpDiscountId').textContent =
+        o.discount.id + (o.discount.name ? ' · ' + o.discount.name : '');
+      dIdRow.style.display = 'flex';
+    } else {
+      document.getElementById('rcpDiscountId').textContent = '';
+      dIdRow.style.display = 'none';
+    }
     document.getElementById('rcpTotal').textContent = peso(t.total);
 
     // Populate Payment
