@@ -47,7 +47,7 @@ function hydrate(rows) {
   const items = group(q(`SELECT * FROM order_items WHERE order_id IN (${ph}) ORDER BY id`), 'order_id');
   const opts = group(q(`SELECT o.* FROM order_item_options o JOIN order_items i ON i.id = o.order_item_id WHERE i.order_id IN (${ph}) ORDER BY o.id`), 'order_item_id');
   const disc = Object.fromEntries(q(`SELECT * FROM order_discounts WHERE order_id IN (${ph})`).map((r) => [r.order_id, r]));
-  const pay = Object.fromEntries(q(`SELECT * FROM payments WHERE order_id IN (${ph})`).map((r) => [r.order_id, r]));
+  const pay = Object.fromEntries(q(`SELECT p.*, s.name AS cashier_name FROM payments p LEFT JOIN staff s ON s.id = p.staff_id WHERE p.order_id IN (${ph})`).map((r) => [r.order_id, r]));
   const rec = Object.fromEntries(q(`SELECT * FROM receipts WHERE order_id IN (${ph})`).map((r) => [r.order_id, r]));
 
   return rows.map((o) => {
@@ -74,6 +74,7 @@ function hydrate(rows) {
     if (disc[o.id]) out.discount = { type: disc[o.id].type, id: disc[o.id].id_number, name: disc[o.id].name_on_id || '' };
     if (pay[o.id]) {
       out.payment = { method: pay[o.id].method, cash: (pay[o.id].tendered_centavos || 0) / 100, ref: pay[o.id].reference_no || '' };
+      out.cashier = pay[o.id].cashier_name || '';
       out.paidAt = pay[o.id].paid_at;
     }
     if (rec[o.id]) out.receiptNo = rec[o.id].receipt_no;

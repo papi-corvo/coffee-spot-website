@@ -92,7 +92,7 @@
       ${row('Date', esc(dateStr))}
       ${row('Order type', esc(o.type))}
       ${row('Channel', 'Website')}
-      ${row('Cashier', esc(cashierName()))}
+      ${row('Cashier', esc(o.cashier || cashierName()))}
       ${row('Name', esc(name))}
       ${delivery}
       <hr>
@@ -139,7 +139,7 @@
     document.getElementById('rcpNo').textContent = o.receiptNo || 'N/A';
     document.getElementById('rcpOrderCode').textContent = o.id;
     document.getElementById('rcpDate').textContent = when.toLocaleString('en-PH');
-    document.getElementById('rcpCashier').textContent = cashierName();
+    document.getElementById('rcpCashier').textContent = o.cashier || cashierName();
 
     // Populate Items
     document.getElementById('rcpItems').innerHTML = o.items.map(i => `
