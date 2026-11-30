@@ -236,14 +236,13 @@
     const closable = paid && (o.status === 'accepted' || o.status === 'ready');
     $('cxPayBtn').textContent = closable ? 'COMPLETE ORDER' : PAY_BTN_LABEL;
     $('cxPayBtn').disabled = closable ? false : (!editable || !o.items.length);
-    $('cxPayBtn').style.display = paid && !closable ? 'none' : '';
     $('cxVoidBtn').disabled = !editable;
     // Money already recorded: rejecting would leave a paid order cancelled with
     // no refund, so the button is closed off.
     $('cxRejectBtn').disabled = paid;
-    // One cancel button per state: Reject while the order is New, Void once it
-    // has been accepted. Never both at once.
-    $('cxVoidBtn').style.display = has && o.status === 'new' ? 'none' : '';
+    // Void keeps its slot so the row never changes shape; it only becomes usable
+    // once the order is accepted and no money is recorded.
+    $('cxVoidBtn').disabled = !(has && (o.status === 'accepted' || o.status === 'ready') && !paid);
     $('cxPrintBtn').disabled = !has || !paid;
 
     // Once money is recorded, the payment fieldset is replaced by a read-only
