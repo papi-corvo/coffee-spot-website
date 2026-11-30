@@ -474,4 +474,5 @@ function refundOrder(code, { staffId = null, reason = null } = {}) {
 }
 
 module.exports = { createOrder, getOrder, findOrder, listOrders, replaceItems, setNote, setStatus, quoteTotals,
-                   payOrder, refundOrder, discountAmount, nextPaymentRef, addProviderRef, STATUSES, EDITABLE, TRANSITIONS, MAX_QTY };
+                   payOrder, completeOrder, refundOrder, discountAmount, nextPaymentRef, addProviderRef,
+                   STATUSES, EDITABLE, TRANSITIONS, MAX_QTY };

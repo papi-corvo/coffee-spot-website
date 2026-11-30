@@ -1769,6 +1769,8 @@ function attachDynamicEventListeners() {
     qrAmount.textContent = pesos(amount);
     qrStatus.textContent = 'Waiting for your payment\u2026';
     qrStatus.className = 'cs-qr-status';
+    qrTimer.style.display = '';
+    document.getElementById('csQrSub').style.display = '';
     qrCancel.hidden = false;
     qrCancel.disabled = false;
     qrCancel.textContent = 'Cancel payment';
@@ -1830,10 +1832,14 @@ function attachDynamicEventListeners() {
   function onPaid(data) {
     stopTimers();
     qrKicker.textContent = 'PAID';
-    qrStatus.textContent = 'Payment received. Your order is now with Coffee Spot.';
-    qrStatus.className = 'cs-qr-status is-paid';
-    qrTimer.textContent = 'Paid';
+    // One paid label only: the kicker above. The countdown has nothing left to
+    // count and the scan instructions no longer apply, so both leave the modal.
+    qrTimer.style.display = 'none';
     qrTimer.classList.remove('is-low');
+    document.getElementById('csQrTitle').textContent = 'Payment received';
+    document.getElementById('csQrSub').style.display = 'none';
+    qrStatus.textContent = 'Your order is now with Coffee Spot.';
+    qrStatus.className = 'cs-qr-status is-paid';
     qrOpen.hidden = true;
     qrCancel.hidden = true;
     qrDone.hidden = false;
