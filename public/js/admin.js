@@ -81,6 +81,7 @@
       ['Orders today', d.ordersToday, 'All channels'],
       ['Average order', peso(d.ordersToday ? (today / d.ordersToday) : 0), 'Per order'],
       ['Open orders', open, 'New, accepted or ready'],
+      ['Refunded today', peso(d.refundedToday || 0), `${d.refundCount || 0} refund(s)`],
     ].map(([l, v, n]) => `<article class="ad-card ad-stat"><span>${l}</span><strong>${v}</strong><small>${n}</small></article>`).join('');
 
     const max = Math.max(...d.week.map((w) => w[1]), 1);

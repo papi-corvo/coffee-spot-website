@@ -4317,18 +4317,54 @@ body.order-setup-active { overflow: hidden; }
 
 
 /* ---------- STEP 8 · Dialogs ---------- */
+/* The browser centres a dialog with margin: auto, but the page-wide margin reset
+   removes that, which used to leave this box stuck in the top-left corner.
+   Say it explicitly and pin it to the viewport so it is centred every time. */
 .cx-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
   width: min(400px, 92vw);
-  padding: 1.5rem;
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+  margin: auto;
+  padding: 1.4rem 1.5rem 1.2rem;
   border: 0;
   border-radius: var(--radius-md);
-  background: var(--linen);
+  background: linear-gradient(180deg, var(--linen), var(--cream));
   color: var(--ink);
   box-shadow: var(--shadow-lg);
 }
 .cx-dialog::backdrop { background: rgba(46, 20, 16, .55); }
-.cx-dialog form { display: grid; gap: .5rem; }
-.cx-dialog-actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .8rem; }
+.cx-dialog form { display: grid; gap: .7rem; }
+.cx-dialog .cx-title {
+  margin: 0;
+  padding-bottom: .7rem;
+  border-bottom: 1px solid rgba(46, 20, 16, .1);
+  color: var(--espresso);
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 600;
+  letter-spacing: -.01em;
+}
+.cx-dialog-note {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: .82rem;
+  line-height: 1.5;
+}
+.cx-dialog .cx-field { margin-top: 0; }
+.cx-dialog .cx-input {
+  padding: .65rem .8rem;
+  background: var(--white);
+  font: 700 .9rem var(--font-body);
+}
+.cx-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: .6rem;
+  margin-top: .3rem;
+}
 
 
 /* ---------- STEP 9 · Smaller screens ----------

@@ -65,6 +65,9 @@ function hydrate(rows) {
                      ORDER BY h.id DESC`)
     .reduce((m, r) => { if (!(r.order_id in m)) m[r.order_id] = r.staff_name; return m; }, {});
   const rec = Object.fromEntries(q(`SELECT * FROM receipts WHERE order_id IN (${ph})`).map((r) => [r.order_id, r]));
+  const refund = Object.fromEntries(q(`SELECT r.*, s.name AS staff_name FROM refunds r
+                                        LEFT JOIN staff s ON s.id = r.staff_id
+                                        WHERE r.order_id IN (${ph})`).map((r) => [r.order_id, r]));
   const pref = group(q(`SELECT * FROM payment_provider_refs WHERE order_id IN (${ph}) ORDER BY id`), 'order_id');
 
   return rows.map((o) => {
@@ -113,6 +116,13 @@ function hydrate(rows) {
     }
     out.acceptedBy = acceptedBy[o.id] || null;
     if (rec[o.id]) out.receiptNo = rec[o.id].receipt_no;
+    if (refund[o.id]) out.refund = {
+      amount: refund[o.id].amount_centavos / 100,
+      amountCentavos: refund[o.id].amount_centavos,
+      reason: refund[o.id].reason,
+      at: refund[o.id].created_at,
+      staff: refund[o.id].staff_name || null,
+    };
     return out;
   });
 }
@@ -436,5 +446,32 @@ function payOrder(code, { method, tenderedCentavos, walletRef, referenceNo, refe
   })();
 }
 
-module.exports = { createOrder, getOrder, findOrder, listOrders, replaceItems, setNote, setStatus, completeOrder, quoteTotals,
-                   payOrder, discountAmount, nextPaymentRef, addProviderRef, STATUSES, EDITABLE, TRANSITIONS, MAX_QTY };
+/* Money given back. Deliberately not setStatus(): a refund does not undo the
+   sale, it records the give-back and closes the order. The payment row and the
+   receipt keep their numbers; the receipt is stamped void, never renumbered. */
+function refundOrder(code, { staffId = null, reason = null } = {}) {
+  const why = clean(reason, 120);
+  if (!why) throw new AppError('A reason is required for a refund.');
+
+  return db.transaction(() => {
+    const o = rowByCode(code);
+    const pay = db.prepare('SELECT * FROM payments WHERE order_id = ?').get(o.id);
+    if (!pay) throw new AppError('Only a paid order can be refunded.', 409);
+    if (db.prepare('SELECT 1 FROM refunds WHERE order_id = ?').get(o.id))
+      throw new AppError('This order has already been refunded.', 409);
+
+    db.prepare(`INSERT INTO refunds (order_id, payment_id, amount_centavos, reason, staff_id)
+                VALUES (?, ?, ?, ?, ?)`).run(o.id, pay.id, pay.amount_centavos, why, staffId || null);
+
+    db.prepare(`UPDATE receipts SET voided_at = ${NOW}, void_reason = ? WHERE order_id = ?`)
+      .run(`Refunded: ${why}`, o.id);
+
+    db.prepare(`UPDATE orders SET status = 'voided', updated_at = ${NOW} WHERE id = ?`).run(o.id);
+    history(o.id, o.status, 'voided', staffId, `Refunded: ${why}`);
+
+    return hydrate([db.prepare('SELECT * FROM orders WHERE id = ?').get(o.id)])[0];
+  })();
+}
+
+module.exports = { createOrder, getOrder, findOrder, listOrders, replaceItems, setNote, setStatus, quoteTotals,
+                   payOrder, refundOrder, discountAmount, nextPaymentRef, addProviderRef, STATUSES, EDITABLE, TRANSITIONS, MAX_QTY };

@@ -242,9 +242,11 @@
     // Money already recorded: rejecting would leave a paid order cancelled with
     // no refund, so the button is closed off.
     $('cxRejectBtn').disabled = paid;
-    // Void keeps its slot so the row never changes shape; it only becomes usable
-    // once the order is accepted and no money is recorded.
-    $('cxVoidBtn').disabled = !(has && (o.status === 'accepted' || o.status === 'ready') && !paid);
+    // Void keeps its slot so the row never changes shape. On a paid order the same
+    // button gives the money back instead of erasing the sale.
+    const refundable = paid && !['voided', 'rejected'].includes(o.status);
+    $('cxVoidBtn').textContent = paid ? 'Refund order' : 'Void order';
+    $('cxVoidBtn').disabled = refundable ? false : !(has && (o.status === 'accepted' || o.status === 'ready') && !paid);
     $('cxPrintBtn').disabled = !has || !paid;
 
     // Once money is recorded, the payment fieldset is replaced by a read-only
@@ -380,19 +382,56 @@
   });
 
   // VOID / REJECT
+    // The dialog body is shared by void, reject and refund. Only the title, the
+  // one-line note and the confirm button change, so nothing has to be rebuilt.
   function openVoid(kind) {
     voidKind = kind;
-    $('cxVoidTitle').textContent = kind === 'reject' ? 'Reject order' : 'Void order';
-    $('cxVoidDialog').showModal();
+    const refund = kind === 'refund';
+    const dlg = $('cxVoidDialog');
+
+    $('cxVoidTitle').textContent = refund ? 'Refund order' : kind === 'reject' ? 'Reject order' : 'Void order';
+
+    let note = dlg.querySelector('.cx-dialog-note');
+    if (!note) {
+      note = document.createElement('p');
+      note.className = 'cx-dialog-note';
+      $('cxVoidTitle').insertAdjacentElement('afterend', note);
+    }
+    const amount = current && current.totals ? current.totals.total : (current ? subtotal(current) : 0);
+    note.textContent = refund
+      ? `Full refund of ${peso(amount)}${current ? ` on ${current.id}` : ''}. This voids the order and stamps the receipt VOID.`
+      : '';
+    note.hidden = !refund;
+
+    const [keepBtn, confirmBtn] = dlg.querySelectorAll('.cx-dialog-actions button');
+    if (keepBtn) keepBtn.textContent = 'Keep order';
+    if (confirmBtn) confirmBtn.textContent = refund ? 'Refund' : 'Confirm';
+
+    dlg.showModal();
   }
   $('cxRejectBtn').addEventListener('click', () => openVoid('reject'));
-  $('cxVoidBtn').addEventListener('click', () => openVoid('void'));
+  $('cxVoidBtn').addEventListener('click', () => openVoid(current && current.payment ? 'refund' : 'void'));
   
   $('cxVoidDialog').addEventListener('close', async () => {
     const ok = $('cxVoidDialog').returnValue === 'confirm';
     $('cxVoidDialog').returnValue = '';
     if (!ok || !current) return;
     
+    if (voidKind === 'refund') {
+      try {
+        const res = await fetch(`/api/orders/${current.id}/refund`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reason: $('cxVoidReason').value || 'No reason provided' })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error);
+        alert(`Refunded ${peso(data.refund.amount)}. The owner sees this in Admin → Overview.`);
+        current = null; renderOrder(); fetchOrders();
+      } catch (e) { alert(e.message); }
+      return;
+    }
+
     const status = voidKind === 'reject' ? 'rejected' : 'voided';
     try {
       const res = await fetch(`/api/orders/${current.id}/status`, {

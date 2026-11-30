@@ -106,10 +106,18 @@ const upload = multer({
 // GET: Dashboard Stats
 router.get('/stats', (req, res) => {
   try {
-    const todaySales = db.prepare(`
+    // Sales are net of money given back, so the dashboard matches the till.
+    const grossToday = db.prepare(`
       SELECT COALESCE(SUM(amount_centavos), 0) as total 
       FROM payments WHERE date(paid_at, 'localtime') = date('now', 'localtime')
     `).get().total;
+
+    const refundedToday = db.prepare(`
+      SELECT COALESCE(SUM(amount_centavos), 0) as total, COUNT(*) as count
+      FROM refunds WHERE date(created_at, 'localtime') = date('now', 'localtime')
+    `).get();
+
+    const todaySales = grossToday - refundedToday.total;
 
     const todayOrders = db.prepare(`
       SELECT COUNT(*) as count FROM orders WHERE date(created_at, 'localtime') = date('now', 'localtime')
@@ -127,12 +135,16 @@ router.get('/stats', (req, res) => {
       const dateStr = d.toISOString().split('T')[0];
       const dayName = days[d.getDay()];
       
-      const dailySales = db.prepare(`
+      const dailyGross = db.prepare(`
         SELECT COALESCE(SUM(amount_centavos), 0) as total 
         FROM payments WHERE date(paid_at, 'localtime') = ?
       `).get(dateStr).total;
+      const dailyRefunds = db.prepare(`
+        SELECT COALESCE(SUM(amount_centavos), 0) as total 
+        FROM refunds WHERE date(created_at, 'localtime') = ?
+      `).get(dateStr).total;
       
-      weekData.push([dayName, dailySales / 100]);
+      weekData.push([dayName, (dailyGross - dailyRefunds) / 100]);
     }
 
     const topItemsRaw = db.prepare(`
@@ -147,8 +159,11 @@ router.get('/stats', (req, res) => {
     const payMix = payMixRaw.map(p => [p.method.toUpperCase(), p.count]);
 
     const recentOrdersRaw = db.prepare(`
-      SELECT code as id, receiver_name as name, order_type as type, status, created_at 
-      FROM orders ORDER BY created_at DESC LIMIT 5
+      SELECT o.code as id, o.receiver_name as name, o.order_type as type,
+             CASE WHEN r.id IS NOT NULL THEN 'refunded' ELSE o.status END as status,
+             o.created_at
+      FROM orders o LEFT JOIN refunds r ON r.order_id = o.id
+      ORDER BY o.created_at DESC LIMIT 5
     `).all();
     
     const recentOrders = recentOrdersRaw.map(o => {
@@ -171,7 +186,9 @@ router.get('/stats', (req, res) => {
       ordersToday: todayOrders,
       top: topItems,
       pay: payMix,
-      orders: recentOrders
+      orders: recentOrders,
+      refundedToday: refundedToday.total / 100,
+      refundCount: refundedToday.count
     });
   } catch (error) {
     console.error("Stats error:", error);

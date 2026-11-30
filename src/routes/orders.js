@@ -57,6 +57,17 @@ router.post('/:code/pay', verifyToken, employeeOnly, (req, res) => {
   }
 });
 
+// POST: Give the money back on a paid order (record only, never erases the sale)
+router.post('/:code/refund', verifyToken, employeeOnly, (req, res) => {
+  try {
+    const staffId = req.staff.id;
+    const refunded = orderService.refundOrder(req.params.code, { reason: req.body && req.body.reason, staffId });
+    res.json(refunded);
+  } catch (error) {
+    res.status(error.status || 400).json({ error: error.message });
+  }
+});
+
 // POST: Update order status (Accept, Reject, Void)
 router.post('/:code/status', verifyToken, employeeOnly, (req, res) => {
   try {
