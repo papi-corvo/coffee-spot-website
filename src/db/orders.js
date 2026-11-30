@@ -348,8 +348,9 @@ function payOrder(code, { method, tenderedCentavos, walletRef, referenceNo, refe
     // Format: R-2026-000001 (Padded to 6 digits)
     const receiptNo = `R-${currentYear}-${String(nextNumber).padStart(6, '0')}`;
 
-    // The official payment ref, same transaction as the receipt.
-    const merchantRef = payMethod === 'cash' ? null : nextPaymentRef();
+    // The official payment ref, same transaction as the receipt. Every sale gets
+    // one, cash included: it is our own sequence, unrelated to the provider.
+    const merchantRef = nextPaymentRef();
 
     // Create a JSON snapshot of the entire order for BIR compliance
     const shopSettings = settings.all(); // Gets your store name, TIN, address from the settings table
@@ -411,7 +412,7 @@ function payOrder(code, { method, tenderedCentavos, walletRef, referenceNo, refe
       tenderedCentavos || totalCentavos,
       changeCentavos,
       staffId || null,
-      merchantRef                 // P-YYYY-NNNNNN, or null for cash
+      merchantRef                 // P-YYYY-NNNNNN, never null
     ).lastInsertRowid;
 
     // 2b. Keep the customer's reference beside it, labelled as theirs.

@@ -102,7 +102,9 @@
       b.type = 'button';
       b.className = 'cx-ticket';
       if (current && current.id === o.id) b.setAttribute('aria-current', 'true');
-      const tag = o.payment ? ` · ${/website/i.test(o.channel || '') ? 'Website · ' : ''}paid` : '';
+      // Payment channel, not order channel: a website order paid in cash at the
+      // counter has a cashier on its payment, an online one has none.
+      const tag = o.payment ? ` · ${o.cashier ? 'Counter' : 'Online'} · paid` : '';
       b.innerHTML = `<b>${esc(o.id)}</b> · ${esc(o.receiverName || 'No name')}.<small>${esc(o.type)} · ${o.items.length} item(s) · ${peso(subtotal(o))} · ${esc(o.time)}${tag}</small>`;
       b.addEventListener('click', () => selectOrder(o.id));
       box.append(b);
