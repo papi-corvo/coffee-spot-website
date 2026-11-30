@@ -29,8 +29,19 @@
       if (!res.ok) throw new Error('Could not read the session.');
 
       const { staff } = await res.json();
+
+      // Admins have their own pages and never handle orders.
+      if (staff && staff.role === 'admin') {
+        window.location.href = '/admin.html';
+        return;
+      }
       const name = staff && staff.name ? staff.name : 'Staff';
 
+           // Admins have their own pages and never handle orders.
+      if (staff && staff.role === 'admin') {
+        window.location.href = '/admin.html';
+        return;
+      }
       $('cxCashierName').textContent = name;
       window.COFFEE_SPOT_CASHIER = name; // receipt.js reads this
     } catch (err) {
@@ -91,7 +102,8 @@
       b.type = 'button';
       b.className = 'cx-ticket';
       if (current && current.id === o.id) b.setAttribute('aria-current', 'true');
-      b.innerHTML = `<b>${esc(o.id)}</b> · ${esc(o.receiverName || 'No name')}.<small>${esc(o.type)} · ${o.items.length} item(s) · ${peso(subtotal(o))} · ${esc(o.time)}</small>`;
+      const tag = o.payment ? ` · ${/website/i.test(o.channel || '') ? 'Website · ' : ''}paid` : '';
+      b.innerHTML = `<b>${esc(o.id)}</b> · ${esc(o.receiverName || 'No name')}.<small>${esc(o.type)} · ${o.items.length} item(s) · ${peso(subtotal(o))} · ${esc(o.time)}${tag}</small>`;
       b.addEventListener('click', () => selectOrder(o.id));
       box.append(b);
     });
@@ -141,6 +153,9 @@
   }
 
   const PAY_LABEL = { cash: 'Cash', gcash: 'GCash', maya: 'Maya' };
+  // The pay button doubles as the closing action for a paid order, so keep the
+  // label it had before we ever rewrite it.
+  const PAY_BTN_LABEL = $('cxPayBtn').textContent;
 
   // The merchant row's value span has no id in the markup. Find it once by its
   // own label, give it an id, and stop this from depending on HTML edits.
@@ -216,8 +231,19 @@
     $('cxAddBar').hidden = !editable; // We will hide add item for now since DB doesn't support it via API yet
     $('cxAcceptRow').hidden = !(has && o.status === 'new');
 
-    $('cxPayBtn').disabled = !editable || !o.items.length;
+    // A paid order has no money step left, so the same button closes it. Until
+    // somebody accepts it there is nothing to close, so it is not offered.
+    const closable = paid && (o.status === 'accepted' || o.status === 'ready');
+    $('cxPayBtn').textContent = closable ? 'COMPLETE ORDER' : PAY_BTN_LABEL;
+    $('cxPayBtn').disabled = closable ? false : (!editable || !o.items.length);
+    $('cxPayBtn').style.display = paid && !closable ? 'none' : '';
     $('cxVoidBtn').disabled = !editable;
+    // Money already recorded: rejecting would leave a paid order cancelled with
+    // no refund, so the button is closed off.
+    $('cxRejectBtn').disabled = paid;
+    // One cancel button per state: Reject while the order is New, Void once it
+    // has been accepted. Never both at once.
+    $('cxVoidBtn').style.display = has && o.status === 'new' ? 'none' : '';
     $('cxPrintBtn').disabled = !has || !paid;
 
     // Once money is recorded, the payment fieldset is replaced by a read-only
@@ -381,7 +407,18 @@
   // PAYMENT
   $('cxPayBtn').addEventListener('click', async () => {
     if (!current) return;
-    if (current.payment) return alert('This order is already paid.');
+    // Already paid: the button closes the order instead of taking money.
+    if (current.payment) {
+      if (current.status !== 'accepted' && current.status !== 'ready') return;
+      try {
+        const res = await fetch(`/api/orders/${current.id}/complete`, { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error);
+        tab = 'done'; syncTabs();
+        await fetchOrders();
+      } catch (e) { alert(e.message); }
+      return;
+    }
     const d = checked('cxDiscount'), method = checked('cxPayment'), t = totals();
     
     if (d !== 'regular' && !$('cxDiscountId').value.trim()) return alert("Enter the customer's ID number for the discount.");

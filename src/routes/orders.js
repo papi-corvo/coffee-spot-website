@@ -69,4 +69,14 @@ router.post('/:code/status', verifyToken, employeeOnly, (req, res) => {
   }
 });
 
+// POST: Close a paid order (accepted -> done). No money changes hands here.
+router.post('/:code/complete', verifyToken, employeeOnly, (req, res) => {
+  try {
+    const completed = orderService.completeOrder(req.params.code, { staffId: req.staff.id });
+    res.json(completed);
+  } catch (error) {
+    res.status(error.status || 400).json({ error: error.message });
+  }
+});
+
 module.exports = router;

@@ -225,9 +225,30 @@ function setStatus(code, to, { staffId = null, reason = null } = {}) {
   return db.transaction(() => {
     const o = rowByCode(code);
     if (!TRANSITIONS[o.status].includes(to)) throw new AppError(`An order cannot go from ${o.status} to ${to}.`, 409);
+    // The same rule on the server: a paid order is not rejected or voided. It is
+    // refunded, which is an admin job with its own record.
+    if ((to === 'rejected' || to === 'voided') &&
+        db.prepare('SELECT 1 FROM payments WHERE order_id = ?').get(o.id))
+      throw new AppError('This order is already paid, so it cannot be rejected or voided.', 409);
     if ((to === 'rejected' || to === 'voided') && !clean(reason, 120)) throw new AppError('A reason is required.');
     db.prepare(`UPDATE orders SET status = ?, updated_at = ${NOW} WHERE id = ?`).run(to, o.id);
     history(o.id, o.status, to, staffId, clean(reason, 120));
+    return hydrate([db.prepare('SELECT * FROM orders WHERE id = ?').get(o.id)])[0];
+  })();
+}
+
+// Closing a paid order. Money is already recorded, so this is only the
+// hand-over step: accepted (or ready) -> done. It refuses an order with no
+// payment, so nothing can reach 'done' without money.
+function completeOrder(code, { staffId = null } = {}) {
+  return db.transaction(() => {
+    const o = rowByCode(code);
+    if (o.status === 'done') throw new AppError('This order is already completed.', 409);
+    if (!['accepted', 'ready'].includes(o.status)) throw new AppError('Accept the order before completing it.', 409);
+    if (!db.prepare('SELECT 1 FROM payments WHERE order_id = ?').get(o.id))
+      throw new AppError('This order has no payment. Record the payment instead.', 409);
+    db.prepare(`UPDATE orders SET status = 'done', updated_at = ${NOW} WHERE id = ?`).run(o.id);
+    history(o.id, o.status, 'done', staffId, 'Order completed');
     return hydrate([db.prepare('SELECT * FROM orders WHERE id = ?').get(o.id)])[0];
   })();
 }
@@ -409,5 +430,5 @@ function payOrder(code, { method, tenderedCentavos, walletRef, referenceNo, refe
   })();
 }
 
-module.exports = { createOrder, getOrder, findOrder, listOrders, replaceItems, setNote, setStatus, quoteTotals,
+module.exports = { createOrder, getOrder, findOrder, listOrders, replaceItems, setNote, setStatus, completeOrder, quoteTotals,
                    payOrder, discountAmount, nextPaymentRef, addProviderRef, STATUSES, EDITABLE, TRANSITIONS, MAX_QTY };
