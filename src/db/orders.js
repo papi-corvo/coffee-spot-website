@@ -286,6 +286,11 @@ function payOrder(code, { method, tenderedCentavos, walletRef, referenceNo, refe
     if (o.status === 'done') throw new AppError('This order is already paid.', 409);
     if (o.status === 'voided' || o.status === 'rejected') throw new AppError('Cannot pay a voided or rejected order.', 409);
 
+    // Money is already recorded for this order. The UNIQUE(order_id) index would
+    // catch it too, but as a raw constraint error; refuse it in words instead.
+    if (db.prepare('SELECT 1 FROM payments WHERE order_id = ?').get(o.id))
+      throw new AppError('This order has already been paid.', 409);
+
     // 1. Validate the payment method and reference number before any money is recorded
     const payMethod = clean(method, 10).toLowerCase();
     if (!['cash', 'gcash', 'maya'].includes(payMethod)) throw new AppError('Payment must be cash, GCash or Maya.');
