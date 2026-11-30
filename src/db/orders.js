@@ -13,6 +13,7 @@ const PAY = ['cash', 'gcash', 'maya'];
 const PAY_LABEL = { cash: 'Cash', gcash: 'GCash', maya: 'Maya' };
 
 const STATUSES = ['pending', 'new', 'accepted', 'ready', 'done', 'rejected', 'voided'];
+const OFFICIAL_REF = /^P-\d{4}-\d{6}$/;          // P-2026-000001, ours
 const EDITABLE = ['pending', 'new', 'accepted', 'ready'];          // items can change only in these
 // 'done' is not listed: an order only becomes done by recording a payment (Step 4).
 const TRANSITIONS = {
@@ -47,8 +48,24 @@ function hydrate(rows) {
   const items = group(q(`SELECT * FROM order_items WHERE order_id IN (${ph}) ORDER BY id`), 'order_id');
   const opts = group(q(`SELECT o.* FROM order_item_options o JOIN order_items i ON i.id = o.order_item_id WHERE i.order_id IN (${ph}) ORDER BY o.id`), 'order_item_id');
   const disc = Object.fromEntries(q(`SELECT * FROM order_discounts WHERE order_id IN (${ph})`).map((r) => [r.order_id, r]));
-  const pay = Object.fromEntries(q(`SELECT p.*, s.name AS cashier_name FROM payments p LEFT JOIN staff s ON s.id = p.staff_id WHERE p.order_id IN (${ph})`).map((r) => [r.order_id, r]));
+  const pay = Object.fromEntries(q(`SELECT p.*, s.name AS cashier_name FROM payments p LEFT JOIN staff s ON s.id = p.staff_id AND COALESCE(s.role, '') <> 'admin' WHERE p.order_id IN (${ph})`).map((r) => [r.order_id, r]));
+  // Who accepted the order. This is a fact on the order, so a reprint by another
+  // staff member never borrows their name.
+  const acceptedBy = q(`SELECT h.order_id, s.name AS staff_name FROM status_history h
+                        JOIN staff s ON s.id = h.staff_id
+                        WHERE h.order_id IN (${ph}) AND h.to_status = 'accepted'
+                          AND h.staff_id IS NOT NULL AND COALESCE(s.role, '') <> 'admin'
+                        ORDER BY h.id DESC`)
+    .reduce((m, r) => { if (!(r.order_id in m)) m[r.order_id] = r.staff_name; return m; }, {});
+  // The person who last handled the order (accepted it, or marked it done).
+  // Website payments have no staff_id, so this is the only name we can print.
+  const handled = q(`SELECT h.order_id, s.name AS staff_name FROM status_history h
+                     JOIN staff s ON s.id = h.staff_id
+                     WHERE h.order_id IN (${ph}) AND h.staff_id IS NOT NULL
+                     ORDER BY h.id DESC`)
+    .reduce((m, r) => { if (!(r.order_id in m)) m[r.order_id] = r.staff_name; return m; }, {});
   const rec = Object.fromEntries(q(`SELECT * FROM receipts WHERE order_id IN (${ph})`).map((r) => [r.order_id, r]));
+  const pref = group(q(`SELECT * FROM payment_provider_refs WHERE order_id IN (${ph}) ORDER BY id`), 'order_id');
 
   return rows.map((o) => {
     const lines = (items[o.id] || []).map((it) => {
@@ -73,10 +90,28 @@ function hydrate(rows) {
     };
     if (disc[o.id]) out.discount = { type: disc[o.id].type, id: disc[o.id].id_number, name: disc[o.id].name_on_id || '' };
     if (pay[o.id]) {
-      out.payment = { method: pay[o.id].method, cash: (pay[o.id].tendered_centavos || 0) / 100, ref: pay[o.id].reference_no || '' };
-      out.cashier = pay[o.id].cashier_name || '';
+      const refNo = pay[o.id].reference_no || '';
+      const official = OFFICIAL_REF.test(refNo);
+      const refs = (pref[o.id] || []).map((r) => ({
+        provider: r.provider, kind: r.ref_kind, value: r.ref_value, status: r.status, environment: r.environment,
+      }));
+      const wallet = refs.find((r) => r.kind === 'wallet');
+      out.payment = {
+        method: pay[o.id].method,
+        cash: (pay[o.id].tendered_centavos || 0) / 100,
+        ref: official ? refNo : '',
+        // Legacy rows stored the customer's 13-digit number in reference_no:
+        // surface it as a customer ref instead of rewriting history.
+        customerRef: wallet ? wallet.value : (refNo && !official ? refNo : ''),
+        refs,
+      };
+      // A payment has a cashier only when a staff member took it at the counter.
+      // Website payments have no staff_id, so there is nobody to name.
+      out.cashier = pay[o.id].cashier_name || null;
       out.paidAt = pay[o.id].paid_at;
+      out.acceptedBy = handled[o.id] || null;
     }
+    out.acceptedBy = acceptedBy[o.id] || null;
     if (rec[o.id]) out.receiptNo = rec[o.id].receipt_no;
     return out;
   });
@@ -155,11 +190,11 @@ function createOrder(input) {
     const lines = priceLines(input?.items);
     const orderId = db.prepare(
       'INSERT INTO orders (code, status, order_type, receiver_name, phone, pay_pref, note) VALUES (?, ?, ?, ?, ?, ?, ?)'
-    ).run(newCode(), 'new', h.type, h.receiverName, h.phone, h.payPref, h.note).lastInsertRowid;
+    ).run(newCode(), h.payPref === 'cash' ? 'new' : 'pending', h.type, h.receiverName, h.phone, h.payPref, h.note).lastInsertRowid;
     if (h.address) db.prepare('INSERT INTO delivery_addresses (order_id, full_name, phone, street, barangay, city, notes) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(orderId, h.address.fullName, h.address.phone || null, h.address.street, h.address.barangay, h.address.city, h.address.notes || null);
     insertLines(orderId, lines);
-    history(orderId, null, 'new', null, 'Order placed');
+    history(orderId, null, h.payPref === 'cash' ? 'new' : 'pending', null, h.payPref === 'cash' ? 'Order placed' : 'Awaiting online payment');
     return hydrate([db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId)])[0];
   })();
 }
@@ -190,9 +225,30 @@ function setStatus(code, to, { staffId = null, reason = null } = {}) {
   return db.transaction(() => {
     const o = rowByCode(code);
     if (!TRANSITIONS[o.status].includes(to)) throw new AppError(`An order cannot go from ${o.status} to ${to}.`, 409);
+    // The same rule on the server: a paid order is not rejected or voided. It is
+    // refunded, which is an admin job with its own record.
+    if ((to === 'rejected' || to === 'voided') &&
+        db.prepare('SELECT 1 FROM payments WHERE order_id = ?').get(o.id))
+      throw new AppError('This order is already paid, so it cannot be rejected or voided.', 409);
     if ((to === 'rejected' || to === 'voided') && !clean(reason, 120)) throw new AppError('A reason is required.');
     db.prepare(`UPDATE orders SET status = ?, updated_at = ${NOW} WHERE id = ?`).run(to, o.id);
     history(o.id, o.status, to, staffId, clean(reason, 120));
+    return hydrate([db.prepare('SELECT * FROM orders WHERE id = ?').get(o.id)])[0];
+  })();
+}
+
+// Closing a paid order. Money is already recorded, so this is only the
+// hand-over step: accepted (or ready) -> done. It refuses an order with no
+// payment, so nothing can reach 'done' without money.
+function completeOrder(code, { staffId = null } = {}) {
+  return db.transaction(() => {
+    const o = rowByCode(code);
+    if (o.status === 'done') throw new AppError('This order is already completed.', 409);
+    if (!['accepted', 'ready'].includes(o.status)) throw new AppError('Accept the order before completing it.', 409);
+    if (!db.prepare('SELECT 1 FROM payments WHERE order_id = ?').get(o.id))
+      throw new AppError('This order has no payment. Record the payment instead.', 409);
+    db.prepare(`UPDATE orders SET status = 'done', updated_at = ${NOW} WHERE id = ?`).run(o.id);
+    history(o.id, o.status, 'done', staffId, 'Order completed');
     return hydrate([db.prepare('SELECT * FROM orders WHERE id = ?').get(o.id)])[0];
   })();
 }
@@ -207,23 +263,46 @@ function quoteTotals(code, discountType = 'regular') {
            sub: sub / 100, disc: disc / 100, total: (sub - disc) / 100 };
 }
 
-function payOrder(code, { method, tenderedCentavos, referenceNo, reference_no, staffId, discountType = 'regular', discountId, discountName } = {}) {
+/* ---------- reference numbering + external refs ---------- */
+function nextPaymentRef() {
+  const year = new Date().getFullYear();
+  db.prepare('INSERT OR IGNORE INTO payment_sequences (year, last_number) VALUES (?, 0)').run(year);
+  db.prepare('UPDATE payment_sequences SET last_number = last_number + 1 WHERE year = ?').run(year);
+  const seq = db.prepare('SELECT last_number FROM payment_sequences WHERE year = ?').get(year).last_number;
+  return `P-${year}-${String(seq).padStart(6, '0')}`;
+}
+
+function addProviderRef(orderId, { paymentId = null, provider, kind, value, status = 'confirmed', environment = 'live' }) {
+  db.prepare(`INSERT OR IGNORE INTO payment_provider_refs
+                (order_id, payment_id, provider, ref_kind, ref_value, status, environment, confirmed_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(orderId, paymentId, provider, kind, String(value).trim(),
+         status, environment, status === 'confirmed' ? new Date().toISOString() : null);
+}
+
+function payOrder(code, { method, tenderedCentavos, walletRef, referenceNo, reference_no, staffId, discountType = 'regular', discountId, discountName } = {}) {
   return db.transaction(() => {
     const o = rowByCode(code);
     if (o.status === 'done') throw new AppError('This order is already paid.', 409);
     if (o.status === 'voided' || o.status === 'rejected') throw new AppError('Cannot pay a voided or rejected order.', 409);
 
+    // Money is already recorded for this order. The UNIQUE(order_id) index would
+    // catch it too, but as a raw constraint error; refuse it in words instead.
+    if (db.prepare('SELECT 1 FROM payments WHERE order_id = ?').get(o.id))
+      throw new AppError('This order has already been paid.', 409);
+
     // 1. Validate the payment method and reference number before any money is recorded
     const payMethod = clean(method, 10).toLowerCase();
     if (!['cash', 'gcash', 'maya'].includes(payMethod)) throw new AppError('Payment must be cash, GCash or Maya.');
 
-    // An e-wallet reference is exactly 13 digits and nothing else. Cash payments carry no reference.
-    let referenceNoClean = null;
+    // The customer's GCash/Maya reference is exactly 13 digits. Cash carries none.
+    // The official merchant ref is generated further down; nobody types it.
+    let customerRef = null;
     if (payMethod !== 'cash') {
-      const rawRef = String(referenceNo ?? reference_no ?? '').trim();
-      if (!rawRef) throw new AppError('Enter the payment reference number.');
-      if (!/^\d{13}$/.test(rawRef)) throw new AppError('An e-wallet reference number must be exactly 13 digits.');
-      referenceNoClean = rawRef;
+      const rawRef = String(walletRef ?? reference_no ?? referenceNo ?? '').trim();
+      if (!rawRef) throw new AppError('Enter the reference number shown in the customer’s GCash or Maya app.');
+      if (!/^\d{13}$/.test(rawRef)) throw new AppError('A GCash or Maya reference number must be exactly 13 digits.');
+      customerRef = rawRef;
     }
 
     // 2. Validate the discount ID before the discount is applied
@@ -274,6 +353,10 @@ function payOrder(code, { method, tenderedCentavos, referenceNo, reference_no, s
     // Format: R-2026-000001 (Padded to 6 digits)
     const receiptNo = `R-${currentYear}-${String(nextNumber).padStart(6, '0')}`;
 
+    // The official payment ref, same transaction as the receipt. Every sale gets
+    // one, cash included: it is our own sequence, unrelated to the provider.
+    const merchantRef = nextPaymentRef();
+
     // Create a JSON snapshot of the entire order for BIR compliance
     const shopSettings = settings.all(); // Gets your store name, TIN, address from the settings table
     const items = db.prepare('SELECT name, size, unit_price_centavos, quantity FROM order_items WHERE order_id = ?').all(o.id);
@@ -302,7 +385,7 @@ function payOrder(code, { method, tenderedCentavos, referenceNo, reference_no, s
       items: items,
       totals: totals,
       discount: discount ? { type: discount.type, rate_bps: discount.rateBps, amount_centavos: discount.amountCentavos, id_number: discount.idNumber, name_on_id: discount.nameOnId } : null,
-      payment: { method: payMethod, tenderedCentavos: tendered, change: changeCentavos, referenceNo: referenceNoClean || null }
+      payment: { method: payMethod, tenderedCentavos: tendered, change: changeCentavos, referenceNo: merchantRef, customerRef }
     };
 
     // Insert the receipt into the database
@@ -324,18 +407,23 @@ function payOrder(code, { method, tenderedCentavos, referenceNo, reference_no, s
     // ==========================================
 
     // 2. Insert into payments table
-    db.prepare(`
+    const paymentId = db.prepare(`
       INSERT INTO payments (order_id, method, amount_centavos, tendered_centavos, change_centavos, staff_id, reference_no)
       VALUES (?, ?, ?, ?, ?, ?, ?)
     `).run(
       o.id,
-      method,
+      payMethod,
       totalCentavos,
       tenderedCentavos || totalCentavos,
       changeCentavos,
       staffId || null,
-      referenceNoClean            // 13-digit GCash/Maya ref, or null for cash
-    );
+      merchantRef                 // P-YYYY-NNNNNN, never null
+    ).lastInsertRowid;
+
+    // 2b. Keep the customer's reference beside it, labelled as theirs.
+    if (customerRef) {
+      addProviderRef(o.id, { paymentId, provider: 'customer', kind: 'wallet', value: customerRef });
+    }
 
     // 3. Update order status
     db.prepare(`UPDATE orders SET status = 'done', updated_at = ${NOW} WHERE id = ?`).run(o.id);
@@ -348,5 +436,5 @@ function payOrder(code, { method, tenderedCentavos, referenceNo, reference_no, s
   })();
 }
 
-module.exports = { createOrder, getOrder, findOrder, listOrders, replaceItems, setNote, setStatus, quoteTotals,
-                   payOrder, discountAmount, STATUSES, EDITABLE, TRANSITIONS, MAX_QTY };
+module.exports = { createOrder, getOrder, findOrder, listOrders, replaceItems, setNote, setStatus, completeOrder, quoteTotals,
+                   payOrder, discountAmount, nextPaymentRef, addProviderRef, STATUSES, EDITABLE, TRANSITIONS, MAX_QTY };

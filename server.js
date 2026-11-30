@@ -8,6 +8,7 @@ const cookieParser = require('cookie-parser');
 const authRoutes = require('./src/routes/auth');
 const adminRoutes = require('./src/routes/admin');
 const menuRoutes = require('./src/routes/menu');
+const checkout = require('./src/routes/checkout');
 const { verifyAdmin } = require('./src/middleware/adminMiddleware');
 const { verifyToken } = require('./src/middleware/authMiddleware');
 
@@ -17,19 +18,22 @@ const app = express();
 // Trust the proxy if it's behind one (like Cloudflare Tunnel)
 app.set('trust proxy', 1);
 
-// 2. Middleware to read JSON from the frontend
+// 2. The HitPay webhook must see the RAW body, so it goes BEFORE express.json()
+app.post('/api/checkout/webhook', express.raw({ type: '*/*' }), checkout.webhook);
+
+// 3. Middleware to read JSON from the frontend
 app.use(express.json());
 
 app.use(cookieParser());
 app.use('/api/auth', authRoutes);
 
 // Protect all admin routes with the verifyAdmin bouncer
-app.use('/api/admin', verifyAdmin, adminRoutes); 
+app.use('/api/admin', verifyAdmin, adminRoutes);
 
 // Connect your Menu Routes
 app.use('/api/menu', menuRoutes);
 
-// 3. Ensure the upload directory exists, then serve frontend files
+// 4. Ensure the upload directory exists, then serve frontend files
 const fs = require('fs');
 const uploadDir = path.join(__dirname, 'public', 'image', 'uploads');
 if (!fs.existsSync(uploadDir)) {
@@ -47,9 +51,12 @@ app.get('/admin', verifyAdmin, (req, res) => {
   res.sendFile(path.join(__dirname, 'src', 'views', 'admin.html'));
 });
 
-// 4. Connect your API Routes
+// 5. Connect your API Routes
 const orderRoutes = require('./src/routes/orders');
 app.use('/api/orders', orderRoutes);
+
+// Online (QR Ph) checkout — after express.json(), because /start reads JSON
+app.use('/api/checkout', checkout.router);
 
 // Global error handler
 app.use((err, req, res, next) => {
@@ -57,7 +64,7 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: err.message || 'Internal Server Error' });
 });
 
-// 5. Start the server
+// 6. Start the server
 const PORT = 3000;
 app.listen(PORT, () => {
   console.log(`
