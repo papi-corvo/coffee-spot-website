@@ -1,0 +1,242 @@
+/* =========================================================
+   admin-refunds.css
+   Clickable "Refunded today" card + refunded orders dialog
+   ========================================================= */
+
+/* ---------- card: quiet "this opens something" ---------- */
+.ad-stat.is-clickable {
+  position: relative;
+  cursor: pointer;
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.ad-stat.is-clickable:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 26px rgba(61, 32, 18, .12);
+}
+.ad-stat.is-clickable:focus-visible {
+  outline: 2px solid var(--caramel, #b46b2c);
+  outline-offset: 2px;
+}
+.ad-stat-more {
+  position: absolute;
+  right: 1rem;
+  bottom: .9rem;
+  font-size: .72rem;
+  letter-spacing: .02em;
+  color: var(--ink-muted, #857e75);
+  opacity: .8;
+}
+.ad-stat.is-clickable:hover .ad-stat-more {
+  color: var(--caramel, #b46b2c);
+  opacity: 1;
+}
+
+/* ---------- dialog ---------- */
+#refundListDialog {
+  margin: auto;                 /* page-wide margin reset kills the UA centring */
+  width: min(470px, calc(100vw - 2rem));
+  max-height: calc(100vh - 3rem);
+  padding: 0;
+  border: 0;
+  border-radius: 18px;
+  background: var(--white, #fffdf9);
+  color: var(--ink, #3a2418);
+  box-shadow: 0 30px 60px -20px rgba(46, 20, 16, .45);
+  overflow: hidden;
+}
+#refundListDialog:focus { outline: none; }
+
+.ad-refund-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.6rem 1.75rem .9rem;
+  background: var(--white, #fffdf9);
+}
+.ad-refund-head h2 {
+  margin: 0;
+  font-family: var(--font-display, 'Fraunces', Georgia, serif);
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: 0;
+  color: var(--espresso, #3a1710);
+  overflow-wrap: anywhere;
+}
+.ad-refund-sub {
+  margin: .35rem 0 0;
+  font-size: .88rem;
+  line-height: 1.4;
+  color: var(--ink-muted, #857e75);
+}
+.ad-dialog-x {
+  border: 0;
+  background: none;
+  padding: 0 .1rem;
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+  color: var(--ink-muted, #857e75);
+}
+.ad-dialog-x:hover { color: var(--danger, #a6371d); }
+
+.ad-refund-body {
+  padding: 0 1.75rem 1.25rem;
+  max-height: min(56vh, 460px);
+  overflow: auto;
+}
+.ad-refund-empty {
+  margin: .4rem 0 1.4rem;
+  font-size: .9rem;
+  line-height: 1.55;
+  color: var(--ink-muted, #857e75);
+}
+
+/* ---------- list ---------- */
+.ad-refund-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ad-refund-list li + li { border-top: 1px dashed rgba(46, 20, 16, .14); }
+
+.ad-refund-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto .55rem;
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: .9rem;
+  row-gap: .2rem;
+  width: 100%;
+  padding: .9rem .35rem;
+  border: 0;
+  border-radius: .5rem;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background .15s ease;
+}
+.ad-refund-row:hover { background: var(--cream, #faf3e7); }
+.ad-refund-row:focus-visible {
+  outline: 2px solid var(--caramel, #b46b2c);
+  outline-offset: -2px;
+}
+
+.ad-refund-main {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  gap: .18rem;
+  min-width: 0;
+}
+.ad-refund-main b {
+  font-size: .92rem;
+  font-weight: 700;
+  letter-spacing: .02em;
+  color: var(--espresso, #3a1710);
+}
+.ad-refund-main span {
+  font-size: .8rem;
+  color: var(--ink-muted, #857e75);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ad-refund-amount {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+  font-size: .95rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--espresso, #3a1710);
+}
+.ad-refund-time {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: end;
+  font-size: .8rem;
+  color: var(--ink-muted, #857e75);
+  white-space: nowrap;
+}
+.ad-refund-reason {
+  grid-column: 1;
+  grid-row: 2;
+  min-width: 0;
+  font-size: .82rem;
+  font-style: italic;
+  line-height: 1.45;
+  color: #6b5f55;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ad-refund-chev {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  align-self: center;
+  font-size: 1.15rem;
+  line-height: 1;
+  color: var(--ink-muted, #b8ada0);
+}
+.ad-refund-row:hover .ad-refund-chev { color: var(--caramel, #b46b2c); }
+
+/* ---------- one record ---------- */
+.ad-refund-back {
+  border: 0;
+  background: none;
+  padding: .2rem 0;
+  margin: 0 0 .9rem;
+  font: inherit;
+  font-size: .82rem;
+  font-weight: 700;
+  color: var(--caramel, #b46b2c);
+  cursor: pointer;
+}
+.ad-refund-back:hover { text-decoration: underline; }
+
+.ad-refund-detail {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.05rem 1.3rem;
+  margin: 0;
+  padding-top: 1.05rem;
+  border-top: 1px dashed rgba(46, 20, 16, .14);
+}
+.ad-refund-detail > div { min-width: 0; }
+.ad-refund-detail dt {
+  margin-bottom: .28rem;
+  font-size: .66rem;
+  font-weight: 800;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--ink-muted, #857e75);
+}
+.ad-refund-detail dd {
+  margin: 0;
+  font-size: .93rem;
+  line-height: 1.45;
+  color: var(--ink, #3a2418);
+  overflow-wrap: anywhere;
+}
+.ad-refund-detail .is-wide { grid-column: 1 / -1; }
+
+/* the amount is the one number the eye should land on */
+.ad-refund-detail dd.ad-refund-amount {
+  grid-column: auto;
+  grid-row: auto;
+  justify-self: start;
+  font-family: var(--font-display, 'Fraunces', Georgia, serif);
+  font-size: 1.3rem;
+  font-weight: 600;
+}
+
+@media (max-width: 560px) {
+  .ad-refund-head { padding: 1.3rem 1.25rem .8rem; }
+  .ad-refund-body { padding: 0 1.25rem 1.1rem; }
+  .ad-refund-detail { grid-template-columns: 1fr; }
+}

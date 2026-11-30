@@ -6,6 +6,7 @@
   <title>Coffee Spot | Admin</title>
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/admin.css">
+  <link rel="stylesheet" href="css/admin-refunds.css">
 </head>
 <body>
   <div class="ad" id="adApp">
@@ -204,7 +205,39 @@
     </div>
   </dialog>
 
+  <!-- ===== Refund record (opened from a refunded order) ===== -->
+  <dialog class="ad-dialog ad-refund" id="refundDialog">
+    <span class="ad-refund-kicker">Refund record</span>
+    <h2 id="refundTitle">Order</h2>
+    <p class="ad-refund-sub" id="refundSub"></p>
+
+    <div class="ad-refund-head">
+      <span>Amount refunded</span>
+      <strong id="refundAmount">&#8369;0.00</strong>
+    </div>
+
+    <dl class="ad-refund-grid">
+      <div class="ad-refund-full">
+        <dt>Reason</dt>
+        <dd id="refundReason">&mdash;</dd>
+      </div>
+      <div><dt>Refunded by</dt><dd id="refundStaff">&mdash;</dd></div>
+      <div><dt>Mode of payment</dt><dd id="refundMethod">&mdash;</dd></div>
+      <div><dt>Refunded on</dt><dd id="refundDate">&mdash;</dd></div>
+      <div><dt>Time</dt><dd id="refundTime">&mdash;</dd></div>
+      <div><dt>Paid on</dt><dd id="refundPaid">&mdash;</dd></div>
+      <div><dt>Merchant ref.</dt><dd id="refundRef">&mdash;</dd></div>
+    </dl>
+
+    <p class="ad-refund-foot">The payment and its receipt are kept on record. This order is marked Refunded and the money was handed back at the counter.</p>
+
+    <div class="ad-dialog-actions">
+      <button type="button" class="ad-btn" id="refundClose">Close</button>
+    </div>
+  </dialog>
+
   <div class="ad-toast" id="adToast" role="status" aria-live="polite"></div>
   <script src="js/admin.js" defer></script>
+  <script src="js/admin-refunds.js" defer></script>
 </body>
 </html>
