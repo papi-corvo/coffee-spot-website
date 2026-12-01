@@ -107,3 +107,7 @@
    
    (WARNING: DO NOT double-click index.html in your folder. The website WILL NOT WORK. You must access it through localhost:3000 so the frontend can communicate with the backend server).
    (WARNING 2: Do NOT try to access /admin.html or /employeeView.html directly in the URL. They are now securely hidden behind the login system. Use the login pages above).
+
+
+   HOW TO UPDATE THE DATABASE RELATIONSHIP DIAGRAM?
+   Run this: npm run diagram

@@ -239,4 +239,5 @@
   .ad-refund-head { padding: 1.3rem 1.25rem .8rem; }
   .ad-refund-body { padding: 0 1.25rem 1.1rem; }
   .ad-refund-detail { grid-template-columns: 1fr; }
+  .ad-refund-row { grid-template-columns: minmax(0, 1fr) auto .55rem; }
 }

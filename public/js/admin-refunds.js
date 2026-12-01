@@ -13,6 +13,10 @@
     const t = String(s ?? '').trim();
     return t ? t.charAt(0).toUpperCase() + t.slice(1) : '—';
   };
+  const label = (s) => {
+    const t = String(s ?? '').trim();
+    return t ? t.charAt(0).toUpperCase() + t.slice(1) : '—';
+  };
 
   // ---------- dialog shell (built here so admin.html stays untouched) ----------
   const dialog = document.createElement('dialog');
