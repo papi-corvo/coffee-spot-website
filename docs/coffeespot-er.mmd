@@ -141,6 +141,8 @@ erDiagram
     TEXT reason
     INTEGER staff_id FK
     TEXT created_at
+    TEXT hidden_at
+    INTEGER hidden_by FK
   }
   schema_migrations {
     TEXT name PK
@@ -188,6 +190,7 @@ erDiagram
   staff ||--o{ receipts : "issued_by"
   orders ||--o| refunds : "order_id"
   payments ||--o{ refunds : "payment_id"
+  staff ||--o{ refunds : "hidden_by"
   staff ||--o{ refunds : "staff_id"
   orders ||--o{ status_history : "order_id"
   staff ||--o{ status_history : "staff_id"

@@ -627,9 +627,14 @@ router.delete('/menu/:slug', (req, res) => {
   }
 });
 
-// GET: Refunds recorded today (admin overview)
+// GET: refunded orders, 25 at a time, newest first. Hidden rows are left out of
+// the list but still count in the "Refunded today" stat: hiding tidies the
+// ledger, it never changes the money.
+const REFUND_PAGE = 25;
+
 router.get('/refunds', (req, res) => {
   try {
+    const before = String(req.query.before || '').trim();
     const rows = db.prepare(`
       SELECT r.id, r.amount_centavos, r.reason, r.created_at,
              o.code, o.receiver_name, o.order_type,
@@ -637,20 +642,37 @@ router.get('/refunds', (req, res) => {
       FROM refunds r
       JOIN orders o ON o.id = r.order_id
       LEFT JOIN staff s ON s.id = r.staff_id
-      WHERE date(r.created_at, 'localtime') = date('now', 'localtime')
-      ORDER BY r.created_at DESC
-      LIMIT 50
-    `).all();
+      WHERE r.hidden_at IS NULL
+        AND (:before = '' OR r.created_at < :before)
+      ORDER BY r.created_at DESC, r.id DESC
+      LIMIT :limit
+    `).all({ before, limit: REFUND_PAGE + 1 });
 
-    res.json(rows.map((r) => ({
-      code: r.code,
-      name: r.receiver_name,
-      type: r.order_type,
-      amount: r.amount_centavos / 100,
-      reason: r.reason,
-      staff: r.staff_name,
-      time: new Date(r.created_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' })
-    })));
+    const hasMore = rows.length > REFUND_PAGE;
+    const page = hasMore ? rows.slice(0, REFUND_PAGE) : rows;
+
+    const today = db.prepare(`
+      SELECT COALESCE(SUM(amount_centavos), 0) AS total, COUNT(*) AS count
+      FROM refunds
+      WHERE date(created_at, 'localtime') = date('now', 'localtime')
+    `).get();
+
+    res.json({
+      refunds: page.map((r) => ({
+        id: r.id,
+        code: r.code,
+        name: r.receiver_name,
+        type: r.order_type,
+        amount: r.amount_centavos / 100,
+        reason: r.reason,
+        staff: r.staff_name,
+        createdAt: r.created_at,
+      })),
+      count: today.count,
+      total: today.total / 100,
+      page: REFUND_PAGE,
+      nextBefore: hasMore ? page[page.length - 1].created_at : null,
+    });
   } catch (error) {
     console.error('Refund list error:', error);
     res.status(500).json({ error: error.message });
@@ -697,6 +719,32 @@ router.get('/refunds/:code', (req, res) => {
   } catch (error) {
     console.error('Refund read error:', error);
     res.status(500).json({ error: error.message });
+  }
+});
+
+// POST: take a refund out of the ledger without touching the money.
+// The row stays in refunds and keeps counting in the totals.
+router.post('/refunds/:id/hide', (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({ error: 'Invalid refund.' });
+    }
+
+    const row = db.prepare('SELECT id, hidden_at FROM refunds WHERE id = ?').get(id);
+    if (!row) return res.status(404).json({ error: 'Refund not found.' });
+    if (row.hidden_at) return res.json({ id, hidden: true });
+
+    db.prepare(`
+      UPDATE refunds
+      SET hidden_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), hidden_by = ?
+      WHERE id = ?
+    `).run(req.staff ? req.staff.id : null, id);
+
+    res.json({ id, hidden: true });
+  } catch (error) {
+    console.error('Refund hide error:', error);
+    res.status(500).json({ error: 'Could not hide that refund.' });
   }
 });
 

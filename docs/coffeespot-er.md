@@ -1,7 +1,7 @@
 # coffeespot.db — ER diagram
 
-19 tables, 1 view(s), 9 index(es), 0 trigger(s), 19 foreign key(s).
-Generated 2026-12-01T17:23:34.694Z by scripts/er-diagram.js from C:\Users\User\Pictures\IT LIFE\VISUAL STUDIO CODE\Online Shopping Cart System\data\coffeespot.db.
+19 tables, 1 view(s), 10 index(es), 0 trigger(s), 20 foreign key(s).
+Generated 2026-12-01T23:59:04.450Z by scripts/er-diagram.js from C:\Users\User\Pictures\IT LIFE\VISUAL STUDIO CODE\Online Shopping Cart System\data\coffeespot.db.
 
 Preview: open this file and press Ctrl+Shift+V. Picture: [coffeespot-er.svg](coffeespot-er.svg).
 
@@ -149,6 +149,8 @@ erDiagram
     TEXT reason
     INTEGER staff_id FK
     TEXT created_at
+    TEXT hidden_at
+    INTEGER hidden_by FK
   }
   schema_migrations {
     TEXT name PK
@@ -196,6 +198,7 @@ erDiagram
   staff ||--o{ receipts : "issued_by"
   orders ||--o| refunds : "order_id"
   payments ||--o{ refunds : "payment_id"
+  staff ||--o{ refunds : "hidden_by"
   staff ||--o{ refunds : "staff_id"
   orders ||--o{ status_history : "order_id"
   staff ||--o{ status_history : "staff_id"
@@ -219,8 +222,8 @@ erDiagram
 | payments | 8 | 9 |
 | receipt_sequences | 1 | 2 |
 | receipts | 8 | 12 |
-| refunds | 3 | 7 |
-| schema_migrations | 8 | 3 |
+| refunds | 3 | 9 |
+| schema_migrations | 9 | 3 |
 | settings | 10 | 2 |
 | staff | 4 | 10 |
 | status_history | 31 | 7 |
