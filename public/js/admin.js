@@ -233,6 +233,11 @@
     const role = $('empRole').value;
     const isAdmin = role === 'admin';
     $('empEmailField').hidden = !isAdmin;
+    document.querySelectorAll('.emp-role').forEach((b) => {
+      const on = b.dataset.role === role;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
 
     // Editing someone and changing their role replaces their login, so say so first.
     const roleChanged = !!(editingId && editingRole && role !== editingRole);
@@ -253,6 +258,9 @@
     $('empForm').reset();
     $('empError').textContent = '';
     $('empDialogTitle').textContent = emp ? 'Edit employee' : 'Register employee';
+    $('empDialogSub').textContent = emp
+      ? 'Update details. Changing the role issues a new login.'
+      : 'Create a login for a new team member.';
     $('empSave').textContent = emp ? 'Save changes' : 'Create employee';
     $('empName').value = emp ? emp.name : '';
     $('empRole').value = emp ? emp.role : 'cashier';
@@ -264,6 +272,21 @@
   }
 
   $('empRole').addEventListener('change', syncEmployeeForm);
+    // role cards drive the hidden <select>, so the old logic keeps working
+  document.querySelector('.emp-roles').addEventListener('click', (e) => {
+    const card = e.target.closest('.emp-role');
+    if (!card) return;
+    $('empRole').value = card.dataset.role;
+    $('empRole').dispatchEvent(new Event('change'));
+  });
+
+  // Enter inside a text field saves instead of closing the dialog (see recommendations)
+  $('empDialog').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.matches('#empName, #empEmail')) {
+      e.preventDefault();
+      $('empSave').click();
+    }
+  });
   $('empAdd').addEventListener('click', () => openEmployeeDialog(null));
 
   $('empSave').addEventListener('click', async () => {
