@@ -106,10 +106,18 @@ const upload = multer({
 // GET: Dashboard Stats
 router.get('/stats', (req, res) => {
   try {
-    const todaySales = db.prepare(`
+    // Sales are net of money given back, so the dashboard matches the till.
+    const grossToday = db.prepare(`
       SELECT COALESCE(SUM(amount_centavos), 0) as total 
       FROM payments WHERE date(paid_at, 'localtime') = date('now', 'localtime')
     `).get().total;
+
+    const refundedToday = db.prepare(`
+      SELECT COALESCE(SUM(amount_centavos), 0) as total, COUNT(*) as count
+      FROM refunds WHERE date(created_at, 'localtime') = date('now', 'localtime')
+    `).get();
+
+    const todaySales = grossToday - refundedToday.total;
 
     const todayOrders = db.prepare(`
       SELECT COUNT(*) as count FROM orders WHERE date(created_at, 'localtime') = date('now', 'localtime')
@@ -127,12 +135,16 @@ router.get('/stats', (req, res) => {
       const dateStr = d.toISOString().split('T')[0];
       const dayName = days[d.getDay()];
       
-      const dailySales = db.prepare(`
+      const dailyGross = db.prepare(`
         SELECT COALESCE(SUM(amount_centavos), 0) as total 
         FROM payments WHERE date(paid_at, 'localtime') = ?
       `).get(dateStr).total;
+      const dailyRefunds = db.prepare(`
+        SELECT COALESCE(SUM(amount_centavos), 0) as total 
+        FROM refunds WHERE date(created_at, 'localtime') = ?
+      `).get(dateStr).total;
       
-      weekData.push([dayName, dailySales / 100]);
+      weekData.push([dayName, (dailyGross - dailyRefunds) / 100]);
     }
 
     const topItemsRaw = db.prepare(`
@@ -147,8 +159,13 @@ router.get('/stats', (req, res) => {
     const payMix = payMixRaw.map(p => [p.method.toUpperCase(), p.count]);
 
     const recentOrdersRaw = db.prepare(`
-      SELECT code as id, receiver_name as name, order_type as type, status, created_at 
-      FROM orders ORDER BY created_at DESC LIMIT 5
+      SELECT o.code as id, o.receiver_name as name, o.order_type as type,
+             CASE WHEN r.id IS NOT NULL THEN 'refunded' ELSE o.status END as status,
+             o.created_at
+      FROM orders o LEFT JOIN refunds r ON r.order_id = o.id
+      WHERE o.id IN (SELECT id FROM orders ORDER BY created_at DESC LIMIT 5)
+         OR (r.id IS NOT NULL AND date(r.created_at, 'localtime') = date('now', 'localtime'))
+      ORDER BY o.created_at DESC LIMIT 20
     `).all();
     
     const recentOrders = recentOrdersRaw.map(o => {
@@ -171,7 +188,9 @@ router.get('/stats', (req, res) => {
       ordersToday: todayOrders,
       top: topItems,
       pay: payMix,
-      orders: recentOrders
+      orders: recentOrders,
+      refundedToday: refundedToday.total / 100,
+      refundCount: refundedToday.count
     });
   } catch (error) {
     console.error("Stats error:", error);
@@ -605,6 +624,127 @@ router.delete('/menu/:slug', (req, res) => {
   } catch (error) {
     console.error("Admin delete error:", error);
     res.status(500).json({ error: error.message });
+  }
+});
+
+// GET: refunded orders, 25 at a time, newest first. Hidden rows are left out of
+// the list but still count in the "Refunded today" stat: hiding tidies the
+// ledger, it never changes the money.
+const REFUND_PAGE = 25;
+
+router.get('/refunds', (req, res) => {
+  try {
+    const before = String(req.query.before || '').trim();
+    const rows = db.prepare(`
+      SELECT r.id, r.amount_centavos, r.reason, r.created_at,
+             o.code, o.receiver_name, o.order_type,
+             COALESCE(s.name, 'Staff member') AS staff_name
+      FROM refunds r
+      JOIN orders o ON o.id = r.order_id
+      LEFT JOIN staff s ON s.id = r.staff_id
+      WHERE r.hidden_at IS NULL
+        AND (:before = '' OR r.created_at < :before)
+      ORDER BY r.created_at DESC, r.id DESC
+      LIMIT :limit
+    `).all({ before, limit: REFUND_PAGE + 1 });
+
+    const hasMore = rows.length > REFUND_PAGE;
+    const page = hasMore ? rows.slice(0, REFUND_PAGE) : rows;
+
+    const today = db.prepare(`
+      SELECT COALESCE(SUM(amount_centavos), 0) AS total, COUNT(*) AS count
+      FROM refunds
+      WHERE date(created_at, 'localtime') = date('now', 'localtime')
+    `).get();
+
+    res.json({
+      refunds: page.map((r) => ({
+        id: r.id,
+        code: r.code,
+        name: r.receiver_name,
+        type: r.order_type,
+        amount: r.amount_centavos / 100,
+        reason: r.reason,
+        staff: r.staff_name,
+        createdAt: r.created_at,
+      })),
+      count: today.count,
+      total: today.total / 100,
+      page: REFUND_PAGE,
+      nextBefore: hasMore ? page[page.length - 1].created_at : null,
+    });
+  } catch (error) {
+    console.error('Refund list error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// GET: one refund, in full, for the refund record dialog. A refund is never
+// edited or deleted, so this is a straight read; the order code is the key.
+router.get('/refunds/:code', (req, res) => {
+  try {
+    const code = String(req.params.code || '').trim().toUpperCase();
+    const row = db.prepare(`
+      SELECT o.code, o.receiver_name, o.order_type, r.reason, r.amount_centavos,
+             r.created_at AS refunded_at, s.name AS staff_name,
+             p.method, p.reference_no, p.paid_at
+      FROM refunds r
+      JOIN orders o   ON o.id = r.order_id
+      JOIN payments p ON p.id = r.payment_id
+      LEFT JOIN staff s ON s.id = r.staff_id
+      WHERE o.code = ?
+    `).get(code);
+
+    if (!row) return res.status(404).json({ error: 'This order has no refund recorded.' });
+
+    const at = new Date(row.refunded_at);
+    const paidAt = row.paid_at ? new Date(row.paid_at) : null;
+    const date = (d) => d.toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'Asia/Manila' });
+    const time = (d) => d.toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' });
+
+    res.json({
+      code: row.code,
+      customer: row.receiver_name,
+      type: row.order_type === 'delivery' ? 'Delivery' : 'Pick-up',
+      reason: row.reason,
+      staff: row.staff_name || null,
+      amount: row.amount_centavos / 100,
+      date: date(at),
+      time: time(at),
+      method: { cash: 'Cash', gcash: 'GCash', maya: 'Maya' }[row.method] || String(row.method || '').toUpperCase(),
+      merchantRef: row.reference_no || '',
+      paidDate: paidAt ? date(paidAt) : '',
+      paidTime: paidAt ? time(paidAt) : '',
+    });
+  } catch (error) {
+    console.error('Refund read error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// POST: take a refund out of the ledger without touching the money.
+// The row stays in refunds and keeps counting in the totals.
+router.post('/refunds/:id/hide', (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({ error: 'Invalid refund.' });
+    }
+
+    const row = db.prepare('SELECT id, hidden_at FROM refunds WHERE id = ?').get(id);
+    if (!row) return res.status(404).json({ error: 'Refund not found.' });
+    if (row.hidden_at) return res.json({ id, hidden: true });
+
+    db.prepare(`
+      UPDATE refunds
+      SET hidden_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), hidden_by = ?
+      WHERE id = ?
+    `).run(req.staff ? req.staff.id : null, id);
+
+    res.json({ id, hidden: true });
+  } catch (error) {
+    console.error('Refund hide error:', error);
+    res.status(500).json({ error: 'Could not hide that refund.' });
   }
 });
 

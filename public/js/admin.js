@@ -72,6 +72,45 @@
     toastTimer = setTimeout(() => t.classList.remove('is-on'), 2600);
   }
 
+  // ---------- REFUND RECORD ----------
+  // A refunded row in Recent orders opens its record: why, when, and by whom.
+  // Delegated once on the document, so re-rendering the table never stacks handlers.
+  document.addEventListener('click', (e) => {
+    const row = e.target.closest('#adOrders tbody tr');
+    if (!row) return;
+    const badge = row.querySelector('.ad-badge');
+    const state = String((badge && (badge.dataset.s || badge.textContent)) || '').trim().toLowerCase();
+    if (state !== 'refunded') return;
+    const code = row.querySelector('b');
+    if (code) openRefund(code.textContent.trim());
+  });
+
+  async function openRefund(code) {
+    const dlg = $('refundDialog');
+    if (!dlg || !code) return;
+    try {
+      const res = await fetch(`/api/admin/refunds/${encodeURIComponent(code)}`, { headers: { Accept: 'application/json' } });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not read that refund.');
+
+      $('refundTitle').textContent = `Order ${data.code}`;
+      $('refundSub').textContent = `${data.customer} \u00b7 ${data.type}`;
+      $('refundAmount').textContent = peso(data.amount);
+      $('refundReason').textContent = data.reason;
+      $('refundStaff').textContent = data.staff || 'Not recorded';
+      $('refundMethod').textContent = data.method || '\u2014';
+      $('refundDate').textContent = data.date;
+      $('refundTime').textContent = data.time;
+      $('refundPaid').textContent = data.paidDate ? `${data.paidDate}, ${data.paidTime}` : '\u2014';
+      $('refundRef').textContent = data.merchantRef || '\u2014';
+
+      $('refundClose').onclick = () => dlg.close();
+      dlg.showModal();
+    } catch (err) {
+      alert(err.message);
+    }
+  }
+
   function renderOverview(d) {
     const today = d.week[d.week.length - 1]?.[1] || 0, yesterday = d.week[d.week.length - 2]?.[1] || 0;
     const delta = yesterday ? Math.round(((today - yesterday) / yesterday) * 100) : 0;
@@ -81,6 +120,7 @@
       ['Orders today', d.ordersToday, 'All channels'],
       ['Average order', peso(d.ordersToday ? (today / d.ordersToday) : 0), 'Per order'],
       ['Open orders', open, 'New, accepted or ready'],
+      ['Refunded today', peso(d.refundedToday || 0), `${d.refundCount || 0} refund(s)`],
     ].map(([l, v, n]) => `<article class="ad-card ad-stat"><span>${l}</span><strong>${v}</strong><small>${n}</small></article>`).join('');
 
     const max = Math.max(...d.week.map((w) => w[1]), 1);
