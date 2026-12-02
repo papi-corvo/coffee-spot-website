@@ -2,6 +2,7 @@
 require('dotenv').config();
 const express = require('express');
 const path = require('path');
+const compression = require('compression');
 
 // Import the auth routes
 const cookieParser = require('cookie-parser');
@@ -17,6 +18,9 @@ const app = express();
 
 // Trust the proxy if it's behind one (like Cloudflare Tunnel)
 app.set('trust proxy', 1);
+
+// gzip/brotli for JSON, HTML, CSS and JS. Images are already compressed.
+app.use(compression());
 
 // 2. The HitPay webhook must see the RAW body, so it goes BEFORE express.json()
 app.post('/api/checkout/webhook', express.raw({ type: '*/*' }), checkout.webhook);
@@ -39,15 +43,31 @@ const uploadDir = path.join(__dirname, 'public', 'image', 'uploads');
 if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true });
 }
+// Headers must be set before express.static sends the file.
+// A month is wrong for uploads: admin.js names the file after the item,
+// so a re-upload reuses the filename and immutable would pin the old photo.
+const CACHE_RULES = [
+  [/^\/image\/uploads\//, 'public, max-age=300, must-revalidate'],
+  [/^\/image\//, 'public, max-age=2592000, immutable'],
+  [/\.(css|js)$/, 'public, max-age=300, must-revalidate'],
+  [/\.html?$/, 'no-cache'],
+];
+app.use((req, res, next) => {
+  const rule = CACHE_RULES.find(([pattern]) => pattern.test(req.path));
+  if (rule) res.set('Cache-Control', rule[1]);
+  next();
+});
 app.use(express.static(path.join(__dirname, 'public')));
 
 // Protect the Cashier HTML
 app.get('/cashier', verifyToken, (req, res) => {
+  res.set('Cache-Control', 'no-store');
   res.sendFile(path.join(__dirname, 'src', 'views', 'employeeView.html'));
 });
 
 // Protect the Admin Dashboard HTML
 app.get('/admin', verifyAdmin, (req, res) => {
+  res.set('Cache-Control', 'no-store');
   res.sendFile(path.join(__dirname, 'src', 'views', 'admin.html'));
 });
 
