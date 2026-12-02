@@ -238,7 +238,6 @@
     if (d.paidDate) facts.push(['Originally paid', d.paidDate + (d.paidTime ? ' · ' + d.paidTime : '')]);
 
     setBody(
-      '<button type="button" class="ad-refund-back" data-back="1">&larr; All refunds</button>' +
       '<div class="ad-refund-why">' +
         '<span class="ad-refund-why-label">Reason</span>' +
         '<p class="ad-refund-why-text">' + esc(d.reason || row.reason || '—') + '</p>' +

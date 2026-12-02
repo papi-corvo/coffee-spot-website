@@ -37,6 +37,7 @@
 
 /* ---------- dialog ---------- */
 #refundListDialog {
+  box-sizing: border-box;
   margin: auto;                 /* page-wide margin reset kills the UA centring */
   width: min(520px, calc(100vw - 2rem));
   max-height: calc(100vh - 3rem);
@@ -52,6 +53,18 @@
 #refundListDialog[open] {
   display: flex;
   flex-direction: column;
+  /* a parent rule that centres items (place-items/align-items) makes every
+     block shrink to its text and float in the middle of the dialog; this
+     keeps the head, the today strip and the body full width */
+  align-items: stretch;
+  justify-content: flex-start;
+  place-items: stretch;
+}
+#refundListDialog > * {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 #refundListDialog:focus { outline: none; }
 #refundListDialog::backdrop {
@@ -60,13 +73,17 @@
 }
 
 /* ---------- head ---------- */
+/* margins 0 kills any leftover head spacing from the earlier version */
+#refundListDialog > .ad-refund-head { margin: 0; }
 .ad-refund-head {
   position: relative;
   display: grid;
+  width: 100%;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
   column-gap: 1.2rem;
-  padding: 1.35rem 3.4rem 1.1rem 1.6rem;
+  margin: 0;
+  padding: .8rem 3.4rem 1rem 1.6rem;
   border-bottom: 1px solid rgba(46, 20, 16, .09);
   background: linear-gradient(180deg, var(--linen, #fffdf9), #fdf7ee);
 }
@@ -79,6 +96,7 @@
   text-transform: uppercase;
   color: var(--caramel, #e35a1f);
 }
+#refundListDialog .ad-refund-head h2 { margin: 0; }
 .ad-refund-head h2 {
   margin: 0;
   font-family: var(--font-display, Georgia, serif);
@@ -90,8 +108,8 @@
 }
 .ad-dialog-x {
   position: absolute;
-  top: 1rem;
-  right: 1rem;
+  top: .75rem;
+  right: .9rem;
   display: grid;
   place-items: center;
   width: 2rem;
@@ -168,6 +186,7 @@
 
 /* ---------- body ---------- */
 .ad-refund-body {
+  display: block;
   flex: 1 1 auto;
   min-height: 0;
   padding: .2rem 1.6rem 0;
@@ -447,7 +466,7 @@
 }
 
 @media (max-width: 560px) {
-  .ad-refund-head { padding: 1.2rem 3rem .9rem 1.15rem; column-gap: .8rem; }
+  .ad-refund-head { padding: .7rem 2.8rem .9rem 1.15rem; column-gap: .8rem; }
   .ad-refund-head h2 { font-size: 1.3rem; }
   .ad-refund-today { padding: .55rem 1.15rem; }
   .ad-refund-body { padding: 0 1.15rem 0; }
