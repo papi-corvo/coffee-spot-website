@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { db } = require('../db/db');
+const menuCache = require('../cache/menu');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
@@ -478,6 +479,7 @@ router.patch('/menu/:slug', (req, res) => {
       `).run(priceCentavos, item.id);
     }
 
+    menuCache.invalidate();
     res.json({ message: 'Menu item updated successfully' });
   } catch (error) {
     console.error("Admin menu update error:", error);
@@ -527,6 +529,7 @@ router.patch('/menu/:slug/variants', (req, res) => {
       });
     })();
 
+    menuCache.invalidate();
     res.json({ message: 'Variants updated successfully' });
   } catch (error) {
     console.error("Variant update error:", error);
@@ -587,6 +590,7 @@ router.post('/menu', (req, res) => {
 
     const newItemId = createNewItem();
 
+    menuCache.invalidate();
     res.status(201).json({ message: 'Menu item created successfully', id: newItemId, slug });
   } catch (error) {
     console.error("Admin menu create error:", error);
@@ -605,6 +609,7 @@ router.post('/upload', (req, res) => {
     }
     
     const imagePath = `image/uploads/${req.file.filename}`;
+    menuCache.invalidate();
     res.json({ imagePath });
   });
 });
@@ -620,6 +625,7 @@ router.delete('/menu/:slug', (req, res) => {
     // Soft delete: set deleted_at to current timestamp
     db.prepare('UPDATE menu_items SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?').run(item.id);
     
+    menuCache.invalidate();
     res.json({ message: 'Menu item removed successfully' });
   } catch (error) {
     console.error("Admin delete error:", error);
