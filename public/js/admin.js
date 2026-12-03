@@ -288,6 +288,10 @@
     }
   });
   $('empAdd').addEventListener('click', () => openEmployeeDialog(null));
+  $('empCancel').addEventListener('click', () => $('empDialog').close());
+  $('empForm').addEventListener('keydown', (e) => {          // Enter in a text box = Save (it used to act as Cancel)
+    if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); $('empSave').click(); }
+  });
 
   $('empSave').addEventListener('click', async () => {
     const name = $('empName').value.replace(/\s+/g, ' ').trim();
@@ -833,6 +837,10 @@
   });
 
   // 2. Add Variant Row Manually
+  $('addItemCancel').addEventListener('click', () => addItemDialog.close());
+  $('addItemForm').addEventListener('keydown', (e) => {      // Enter must not act as Cancel; price boxes already handle Enter themselves
+    if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault();
+  });
   $('btnAddVariantRow').addEventListener('click', () => {
     const currentCat = $('addItemCategory').value;
     addItemVariantsContainer.appendChild(createVariantRow('', currentCat));
