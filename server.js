@@ -35,10 +35,13 @@ app.use(cookieParser());
 // Every /api call: 120 a minute, per signed-in user or per IP.
 app.use('/api', limit({ scope: 'api', limit: 120, identity: userOrIp }));
 // Guest orders: 30 a minute and 300 an hour per IP.
-app.use('/api/orders', limit({ scope: 'orders-minute', limit: 30 }));
-app.use('/api/orders', limit({ scope: 'orders-hour', limit: 300, windowMs: 60 * 60 * 1000 }));
+app.use('/api/orders', limit({ scope: 'orders-minute', limit: 30, writeOnly: true }));
+app.use('/api/orders', limit({ scope: 'orders-hour', limit: 300, windowMs: 60 * 60 * 1000, writeOnly: true }));
 // Uploads: 60 an hour, mounted before the general admin limiter.
 app.use('/api/admin/upload', limit({ scope: 'upload', limit: 60, windowMs: 60 * 60 * 1000 }));
+
+app.use('/api/auth/login', limit({ scope: 'login-staff', limit: 10 }));
+app.use('/api/auth/admin-login', limit({ scope: 'login-admin', limit: 10 }));
 
 app.use('/api/auth', authRoutes);
 

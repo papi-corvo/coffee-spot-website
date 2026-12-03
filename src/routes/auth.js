@@ -59,7 +59,7 @@ router.post('/login', async (req, res) => {
     if (locked) return tooMany(res, locked);
 
     // Find staff by employee code
-    const staff = db.prepare('SELECT * FROM staff WHERE employee_code = ? AND active = 1').get(employeeCode);
+    const staff = db.prepare('SELECT * FROM staff WHERE employee_code = ? COLLATE NOCASE AND active = 1').get(String(employeeCode).trim());
     if (!staff) {
       const state = bumpFailures(lockKey);   // same generic answer, and it still counts toward the lock
       if (state.lockedFor) return tooMany(res, state.lockedFor);
@@ -117,7 +117,7 @@ router.post('/admin-login', async (req, res) => {
     if (locked) return tooMany(res, locked);
 
     // Find admin by email
-    const admin = db.prepare('SELECT * FROM staff WHERE email = ? AND role = ? AND active = 1').get(email, 'admin');
+    const admin = db.prepare('SELECT * FROM staff WHERE email = ? AND role = ? AND active = 1').get(String(email).trim().toLowerCase(), 'admin');
     if (!admin) {
       const state = bumpFailures(lockKey);   // still answers with the same generic message
       if (state.lockedFor) return tooMany(res, state.lockedFor);
