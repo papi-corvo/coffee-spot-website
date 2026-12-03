@@ -8,6 +8,12 @@ erDiagram
     TEXT city
     TEXT notes
   }
+  login_lockouts {
+    TEXT account_key PK
+    INTEGER failures
+    TEXT locked_until
+    TEXT updated_at
+  }
   menu_items {
     INTEGER id PK
     TEXT slug UK

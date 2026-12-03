@@ -6,3 +6,6 @@ data/
 .env
 *.todo
 docs/
+*er.md
+*er.mmd
+*er.svg

@@ -1,7 +1,7 @@
 # coffeespot.db — ER diagram
 
-19 tables, 1 view(s), 10 index(es), 0 trigger(s), 20 foreign key(s).
-Generated 2026-12-01T23:59:04.450Z by scripts/er-diagram.js from C:\Users\User\Pictures\IT LIFE\VISUAL STUDIO CODE\Online Shopping Cart System\data\coffeespot.db.
+20 tables, 1 view(s), 10 index(es), 0 trigger(s), 20 foreign key(s).
+Generated 2026-12-03T17:00:29.966Z by scripts/er-diagram.js from C:\Users\User\Pictures\IT LIFE\VISUAL STUDIO CODE\Online Shopping Cart System\data\coffeespot.db.
 
 Preview: open this file and press Ctrl+Shift+V. Picture: [coffeespot-er.svg](coffeespot-er.svg).
 
@@ -15,6 +15,12 @@ erDiagram
     TEXT barangay
     TEXT city
     TEXT notes
+  }
+  login_lockouts {
+    TEXT account_key PK
+    INTEGER failures
+    TEXT locked_until
+    TEXT updated_at
   }
   menu_items {
     INTEGER id PK
@@ -209,21 +215,22 @@ erDiagram
 | Table | Rows | Columns |
 | --- | ---: | ---: |
 | delivery_addresses | 0 | 7 |
+| login_lockouts | 0 | 4 |
 | menu_items | 70 | 11 |
 | menu_options | 15 | 8 |
 | menu_variants | 113 | 6 |
-| online_payments | 6 | 11 |
+| online_payments | 7 | 11 |
 | order_discounts | 0 | 6 |
 | order_item_options | 0 | 4 |
-| order_items | 12 | 7 |
-| orders | 8 | 11 |
-| payment_provider_refs | 12 | 10 |
+| order_items | 13 | 7 |
+| orders | 9 | 11 |
+| payment_provider_refs | 14 | 10 |
 | payment_sequences | 1 | 2 |
-| payments | 8 | 9 |
+| payments | 9 | 9 |
 | receipt_sequences | 1 | 2 |
-| receipts | 8 | 12 |
+| receipts | 9 | 12 |
 | refunds | 3 | 9 |
-| schema_migrations | 9 | 3 |
+| schema_migrations | 10 | 3 |
 | settings | 10 | 2 |
-| staff | 4 | 10 |
-| status_history | 31 | 7 |
+| staff | 5 | 10 |
+| status_history | 33 | 7 |
