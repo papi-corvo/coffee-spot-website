@@ -56,6 +56,8 @@ function limit({ scope, limit, windowMs = 60 * 1000, identity = clientIp, writeO
     if (b.count <= limit) return next();
 
     const seconds = Math.max(1, Math.ceil((b.resetAt - now) / 1000));
+    // One line per window: the first request over the cap logs, the rest stay quiet.
+    if (b.count === limit + 1) console.warn('[rate-limit]', key, 'hit', limit, 'in', Math.ceil(windowMs / 1000) + 's; retry in', seconds + 's');
     res.set('Retry-After', String(seconds));
     return res.status(429).json({ error: message || 'Too many requests. Please slow down and try again.' });
   };
