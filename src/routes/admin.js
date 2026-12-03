@@ -754,4 +754,64 @@ router.post('/refunds/:id/hide', (req, res) => {
   }
 });
 
+// GET: Who is locked out right now (staff + admin), with time left
+router.get('/lockouts', (req, res) => {
+  try {
+    const now = Date.now();
+    const rows = db.prepare(`
+      SELECT l.account_key, l.failures, l.locked_until, s.name
+      FROM login_lockouts l
+      LEFT JOIN staff s
+        ON lower(l.account_key) = 'staff:' || lower(s.employee_code)
+        OR lower(l.account_key) = 'admin:' || lower(s.email)
+    `).all();
+
+    const lockouts = rows
+      .map((r) => {
+        // locked_until is ISO text; still accept seconds or milliseconds
+        const until = typeof r.locked_until === 'number'
+          ? (r.locked_until > 1e12 ? r.locked_until : r.locked_until * 1000)
+          : new Date(r.locked_until).getTime();
+        if (!Number.isFinite(until)) return null;
+        const secondsLeft = Math.ceil((until - now) / 1000);
+        const [type, ...rest] = String(r.account_key).split(':');
+        return {
+          key: r.account_key,
+          type: type === 'admin' ? 'admin' : 'staff',
+          account: type === 'staff' ? rest.join(':').toUpperCase() : rest.join(':'),
+          name: r.name || '',
+          failures: r.failures,
+          secondsLeft: secondsLeft > 0 ? secondsLeft : 0
+        };
+      })
+      .filter((r) => r && r.secondsLeft > 0)
+      .sort((a, b) => b.secondsLeft - a.secondsLeft);
+
+    res.json({ lockouts });
+  } catch (error) {
+    console.error('Lockouts list error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// POST: Clear one lockout so they can try again immediately
+router.post('/lockouts/unlock', (req, res) => {
+  try {
+    const key = String(req.body.key || '').trim();
+
+    if (!/^(staff|admin):.{1,120}$/.test(key)) {
+      return res.status(400).json({ error: 'Send { key: "staff:<code>" } or { key: "admin:<email>" }.' });
+    }
+
+    const info = db.prepare('DELETE FROM login_lockouts WHERE account_key = ?').run(key);
+    if (info.changes === 0) return res.status(404).json({ error: 'That account is not locked.' });
+
+    console.log(`[lockout] ${req.staff?.name || 'admin'} unlocked ${key}`);
+    res.json({ message: 'Lockout cleared.' });
+  } catch (error) {
+    console.error('Lockout unlock error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
 module.exports = router;

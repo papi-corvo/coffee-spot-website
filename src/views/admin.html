@@ -21,6 +21,7 @@
         <a class="ad-link" href="#overview" data-view="overview">Overview</a>
         <a class="ad-link" href="#employees" data-view="employees">Employees</a>
         <a class="ad-link" href="#menu" data-view="menu">Menu</a>
+        <a class="ad-link" href="#lockouts" data-view="lockouts">Locked accounts</a>
       </nav>
     </aside>
 
@@ -54,6 +55,15 @@
         <article class="ad-card"><div class="ad-scroll"><table class="ad-table" id="adEmployees"></table></div></article>
       </section>
 
+      <!-- ===== LOCKED ACCOUNTS VIEW ===== -->
+      <section class="ad-view" id="view-lockouts" hidden>
+        <article class="ad-card">
+          <h2>Locked accounts</h2>
+          <p class="ad-hint">5 wrong tries locks an account for 15 minutes. If the person is at the counter right now, unlock them here.</p>
+          <div class="ad-scroll"><table class="ad-table" id="adLockouts"></table></div>
+        </article>
+      </section>
+      
       <!-- ===== MENU VIEW ===== -->
       <section class="ad-view" id="view-menu" hidden>
         <div class="ad-toolbar">

@@ -7,49 +7,53 @@
   const form = document.getElementById('adminLoginForm');
   const err = document.getElementById('adError');
   const btn = document.getElementById('adSubmit');
-  const wait = document.getElementById('adWait');
+  const pass = document.getElementById('adPassword');
+  const wait = document.getElementById('adWait'); // optional
 
+  const IDLE_LABEL = 'Sign in to Dashboard';
   let waitTimer = null;
 
-  function formatWait(msLeft) {
-    const total = Math.max(1, Math.ceil(msLeft / 1000));
-    const mins = Math.floor(total / 60);
-    const secs = total % 60;
-    return mins ? `${mins}m ${String(secs).padStart(2, '0')}s` : `${secs}s`;
+  // Every exit path goes through this, so the button can never stay disabled.
+  function resetButton() {
+    btn.disabled = false;
+    btn.textContent = IDLE_LABEL;
   }
 
-  // Same labels as the staff page: headline, live wait, disabled button.
-  function showWait(untilMs, headline) {
-    if (waitTimer) clearInterval(waitTimer);
-    btn.textContent = 'Sign in to Dashboard';
-    const tick = () => {
-      const left = untilMs - Date.now();
-      if (left <= 0) {
-        clearInterval(waitTimer);
-        waitTimer = null;
-        wait.hidden = true;
-        err.textContent = 'You can try again now.';
-        err.hidden = false;
-        btn.disabled = false;
-        return;
+  function stopWait() {
+    if (waitTimer) { clearInterval(waitTimer); waitTimer = null; }
+    if (wait) { wait.hidden = true; wait.textContent = ''; }
+  }
+
+  function setWait(seconds) {
+    stopWait();
+    let left = Math.ceil(Number(seconds) || 0);
+    if (!(left > 0)) { resetButton(); return; }
+
+    btn.disabled = true;
+
+    const paint = () => {
+      if (left <= 0) { stopWait(); resetButton(); return; }
+      const m = Math.floor(left / 60);
+      const s = String(left % 60).padStart(2, '0');
+      btn.textContent = `Locked — ${m}:${s}`;
+      if (wait) {
+        wait.textContent = `Too many wrong tries. Try again in ${m}:${s}.`;
+        wait.hidden = false;
       }
-      btn.disabled = true;
-      err.textContent = headline;
-      err.hidden = false;
-      wait.textContent = `Try again in ${formatWait(left)}.`;
-      wait.hidden = false;
+      left--;
     };
-    tick();
-    waitTimer = setInterval(tick, 1000);
+
+    paint();
+    waitTimer = setInterval(paint, 1000);
   }
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (btn.disabled) return; // Enter key while locked
     err.hidden = true;
-    wait.hidden = true;
 
     const email = document.getElementById('adEmail').value.trim();
-    const password = document.getElementById('adPassword').value;
+    const password = pass.value;
 
     if (!email || !password) {
       err.textContent = 'Please enter your email and password.';
@@ -59,7 +63,6 @@
 
     btn.disabled = true;
     btn.textContent = 'Signing in...';
-    let locked = false;
 
     try {
       const res = await fetch('/api/auth/admin-login', {
@@ -67,37 +70,29 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password })
       });
-      
+
       const data = await res.json().catch(() => ({}));
-      if (res.ok) return (window.location.href = '/admin');
+      const retry = Number(res.headers.get('Retry-After')) || Number(data.retryAfter) || 0;
 
-      const seconds = Number(data.retryAfter);
-      const triesLeft = Number.isInteger(data.attemptsLeft) ? data.attemptsLeft : null;
-
-      if (res.status === 423 || res.status === 429) {
-        locked = true;
-        const waitMs = (Number.isFinite(seconds) && seconds > 0 ? seconds : 60) * 1000;
-        showWait(Date.now() + waitMs, res.status === 423 ? 'Too many wrong tries.' : 'Too many attempts.');
-        document.getElementById('adPassword').value = '';
+      // Locked out, or the IP limiter tripped: stay shut for the real time left.
+      if (res.status === 423 || res.status === 429 || retry > 0) {
+        pass.value = '';
+        err.textContent = data.error || 'Too many wrong tries. Please wait.';
+        err.hidden = false;
+        setWait(retry || 60);
         return;
       }
 
-      document.getElementById('adPassword').value = '';
-      if (triesLeft !== null && triesLeft > 0) {
-        const word = triesLeft === 1 ? 'try' : 'tries';
-        err.textContent = `Wrong email or password. ${triesLeft} ${word} left before a temporary lock.`;
-      } else {
-        err.textContent = data.error || 'Login failed.';
-      }
-      err.hidden = false;
+      if (!res.ok) throw new Error(data.error || 'Login failed.');
+
+      window.location.href = '/admin';
       return;
 
     } catch (ex) {
-      err.textContent = ex.message;
+      err.textContent = ex.message || 'Login failed.';
       err.hidden = false;
-      document.getElementById('adPassword').value = '';
-      btn.textContent = 'Sign in to Dashboard';
-      btn.disabled = false;
+      pass.value = '';
+      resetButton();
     }
   });
 })();
