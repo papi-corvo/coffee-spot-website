@@ -3950,6 +3950,7 @@ body.order-setup-active { overflow: hidden; }
 .lg-error {
   margin-bottom: 1rem; padding: .7rem .9rem; border-radius: 10px;
   background: #fff0ed; color: #a6371d; font-size: .82rem; font-weight: 700;
+  text-align: center; letter-spacing: .02em; line-height: 1.4;
 }
 .lg-error[hidden] { display: none; }
 .lg-submit {
@@ -3959,6 +3960,39 @@ body.order-setup-active { overflow: hidden; }
   box-shadow: var(--shadow-md);
 }
 .lg-submit:disabled { opacity: .6; cursor: wait; }
+
+/* ---------- show/hide password (admin password + staff PIN) ---------- */
+.lg-pw { position: relative; display: block; }
+.lg-field .lg-pw input { width: 100%; box-sizing: border-box; padding-right: 2.8rem; }   /* room for the eye */
+.lg-eye {
+  position: absolute; top: 50%; right: .45rem;
+  transform: translateY(-50%);
+  display: grid; place-items: center;
+  width: 30px; height: 30px; padding: 0;
+  border: 0; border-radius: 8px;
+  background: transparent; color: var(--ink-muted);
+  cursor: pointer;
+}
+.lg-eye:hover,
+.lg-eye:focus-visible { color: var(--caramel); }
+.lg-eye:focus-visible { outline: 2px solid rgba(227, 90, 31, .35); outline-offset: 1px; }
+.lg-eye svg { display: block; }
+.lg-eye-off { display: none; }
+.lg-eye[aria-pressed="true"] .lg-eye-off { display: inline; }
+
+/* ---------- role pill on the staff card (same look as .lg-admin-badge) ---------- */
+.lg-role-badge {
+  margin-left: auto;
+  padding: .2rem .6rem;
+  border-radius: 999px;
+  background: var(--caramel);
+  color: var(--white);
+  font-size: .7rem;
+  font-weight: 800;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
 
 .cx-logout {
   margin-left: .75rem;

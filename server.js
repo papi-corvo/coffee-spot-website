@@ -12,6 +12,7 @@ const menuRoutes = require('./src/routes/menu');
 const checkout = require('./src/routes/checkout');
 const { verifyAdmin } = require('./src/middleware/adminMiddleware');
 const { verifyToken } = require('./src/middleware/authMiddleware');
+const { limit, userOrIp } = require('./src/middleware/rateLimit');
 
 // 1. Initialize Express
 const app = express();
@@ -29,10 +30,23 @@ app.post('/api/checkout/webhook', express.raw({ type: '*/*' }), checkout.webhook
 app.use(express.json());
 
 app.use(cookieParser());
+
+// Rate limits (memory, one process). RATE_LIMIT=0 turns them all off.
+// Every /api call: 120 a minute, per signed-in user or per IP.
+app.use('/api', limit({ scope: 'api', limit: 120, identity: userOrIp }));
+// Guest orders: 30 a minute and 300 an hour per IP.
+app.use('/api/orders', limit({ scope: 'orders-minute', limit: 30, writeOnly: true }));
+app.use('/api/orders', limit({ scope: 'orders-hour', limit: 300, windowMs: 60 * 60 * 1000, writeOnly: true }));
+// Uploads: 60 an hour, mounted before the general admin limiter.
+app.use('/api/admin/upload', limit({ scope: 'upload', limit: 60, windowMs: 60 * 60 * 1000 }));
+
+app.use('/api/auth/login', limit({ scope: 'login-staff', limit: 10 }));
+app.use('/api/auth/admin-login', limit({ scope: 'login-admin', limit: 10 }));
+
 app.use('/api/auth', authRoutes);
 
 // Protect all admin routes with the verifyAdmin bouncer
-app.use('/api/admin', verifyAdmin, adminRoutes);
+app.use('/api/admin', verifyAdmin, limit({ scope: 'admin-write', limit: 60, writeOnly: true }), adminRoutes);
 
 // Connect your Menu Routes
 app.use('/api/menu', menuRoutes);
@@ -77,6 +91,9 @@ app.use('/api/orders', orderRoutes);
 
 // Online (QR Ph) checkout — after express.json(), because /start reads JSON
 app.use('/api/checkout', checkout.router);
+
+// Anything reaching here matched no route: 60 a minute per client
+app.use(limit({ scope: 'unmatched', limit: 60 }));
 
 // Global error handler
 app.use((err, req, res, next) => {
