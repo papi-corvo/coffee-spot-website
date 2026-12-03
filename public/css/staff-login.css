@@ -161,6 +161,7 @@ body.lg-body,
   background: #fff0ed;
   color: #a6371d;
   border: 1px solid rgba(166, 55, 29, 0.15);
+  text-align: center;
 }
 
 .lg-success {

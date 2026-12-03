@@ -16,6 +16,7 @@
     <div class="lg-brand">
       <span class="lg-mark">CS</span>
       <div><strong>Coffee Spot</strong><small id="lgBrandSub">Staff sign-in</small></div>
+      <span class="lg-role-badge">Staff</span>
     </div>
 
     <!-- SIGN IN -->
@@ -29,7 +30,16 @@
         </label>
 
         <label class="lg-field">PIN
-          <input id="lgPin" type="password" inputmode="numeric" autocomplete="current-password" required>
+          <span class="lg-pw">
+            <input id="lgPin" type="password" inputmode="numeric" autocomplete="current-password" data-digits required>
+            <button type="button" class="lg-eye" data-eye="lgPin" aria-label="Show PIN" aria-pressed="false">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12Z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+                <line class="lg-eye-off" x1="3" y1="3" x2="21" y2="21"></line>
+              </svg>
+            </button>
+          </span>
         </label>
 
         <p class="lg-error" id="lgError" role="alert" hidden></p>
@@ -42,6 +52,7 @@
 
   </main>
 
+  <script src="js/show-pin.js" defer></script>
   <script src="js/staff-login.js" defer></script>
 </body>
 </html>
