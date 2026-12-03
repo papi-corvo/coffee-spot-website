@@ -5,7 +5,7 @@ data/
 *.db-wal
 .env
 *.todo
-docs/
-*er.md
-*er.mmd
-*er.svg
+docs/*
+!docs/coffeespot-er.md
+!docs/coffeespot-er.mmd
+!docs/coffeespot-er.svg
