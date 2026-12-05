@@ -1222,6 +1222,15 @@ async function submitOrder(payMethod) {
     }))
   };
 
+    // The QR flow empties the cart and closes the panel once payment lands.
+  window.CSCartClear = () => { cart.length = 0; renderCart(); closeCart(); };
+
+  // GCash and Maya are paid by QR: confirm the details, then show the code.
+  if (payMethod !== 'cash' && window.CSCheckout) {
+    window.CSCheckout.start(orderPayload, payMethod);
+    return;
+  }
+
   const label = cartCheckout.textContent;
   cartCheckout.disabled = true;
   cartCheckout.textContent = 'Placing order…';
@@ -1608,6 +1617,283 @@ function attachDynamicEventListeners() {
     });
   });
 }
+
+/* ===== QR PAYMENT: confirm details -> scan -> poll ===== */
+(() => {
+  const START_URL    = '/api/checkout/start';
+  const statusUrl    = (code) => '/api/checkout/' + encodeURIComponent(code) + '/status';
+  const QR_IMAGE_API = 'https://api.qrserver.com/v1/create-qr-code/?size=472x472&margin=8&data=';
+  const MIN_ONLINE   = 20;
+
+  const overlay      = document.getElementById('csPayOverlay');
+  const confirmModal = document.getElementById('csConfirmModal');
+  const qrModal      = document.getElementById('csQrModal');
+  if (!overlay || !confirmModal || !qrModal) return;
+
+  const $ = (id) => document.getElementById(id);
+  const confirmDetails = $('csConfirmDetails');
+  const confirmError   = $('csConfirmError');
+  const confirmPay     = $('csConfirmPay');
+  const qrImage        = $('csQrImage');
+  const qrAmount       = $('csQrAmount');
+  const qrTimer        = $('csQrTimer');
+  const qrStatus       = $('csQrStatus');
+  const qrKicker       = $('csQrKicker');
+  const qrOpen         = $('csQrOpen');
+  const qrCancel       = $('csQrCancel');
+  const qrDone         = $('csQrDone');
+
+  const LABEL = { cash: 'Cash', gcash: 'GCash via QR Ph', maya: 'Maya via QR Ph' };
+
+  const state = { payload: null, method: 'cash', code: null, expiresAt: 0, pollTimer: null, tickTimer: null, busy: false };
+
+  function esc(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => (
+      { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
+    ));
+  }
+
+  function pesos(n) {
+    return '\u20B1' + Number(n || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function cartTotal() {
+    const el = document.getElementById('cartTotal');
+    const n = Number(String(el ? el.textContent : '').replace(/[^\d.]/g, ''));
+    return Number.isFinite(n) ? n : 0;
+  }
+
+  function addressLine(p) {
+    if (!p.address) return 'Pick-up at Coffee Spot, 2124 Tayabas - Lucena Road';
+    return [p.address.street, p.address.barangay, p.address.city].filter(Boolean).join(', ') || 'Delivery';
+  }
+
+  function itemsHTML(p) {
+    return (p.items || []).map((it) =>
+      '<div class="cs-pay-row"><span>' + esc(it.name) + ' \u00B7 ' + esc(it.size) + ' \u00D7 ' + esc(it.qty) + '</span><span></span></div>'
+    ).join('');
+  }
+
+  function show(el) { el.classList.add('open'); el.setAttribute('aria-hidden', 'false'); }
+  function hide(el) { el.classList.remove('open'); el.setAttribute('aria-hidden', 'true'); }
+
+  function closeAll() {
+    stopTimers();
+    overlay.classList.remove('open');
+    [confirmModal, qrModal].forEach(hide);
+    document.body.style.overflow = '';
+  }
+
+  /* ---------- step 1: confirm the customer's data ---------- */
+  function start(payload, method) {
+    state.payload = payload;
+    state.method = method;
+    state.code = null;
+    confirmError.textContent = '';
+
+    confirmDetails.innerHTML =
+      '<div class="cs-pay-row"><span>Name for the order</span><span>' + esc(payload.receiverName) + '</span></div>' +
+      '<div class="cs-pay-row"><span>Phone</span><span>' + esc((payload.address && payload.address.phone) || 'Not provided') + '</span></div>' +
+      '<div class="cs-pay-row"><span>' + (payload.type === 'delivery' ? 'Deliver to' : 'Pick up at') + '</span><span>' + esc(addressLine(payload)) + '</span></div>' +
+      '<div class="cs-pay-row"><span>Payment</span><span>' + LABEL[method] + '</span></div>' +
+      '<div class="cs-pay-items">' + itemsHTML(payload) + '</div>' +
+      '<div class="cs-pay-row is-total"><span>Total to pay</span><span>' + pesos(cartTotal()) + '</span></div>' +
+      (payload.note ? '<div class="cs-pay-row"><span>Note</span><span>' + esc(payload.note) + '</span></div>' : '');
+
+    overlay.classList.add('open');
+    document.body.style.overflow = 'hidden';
+    show(confirmModal);
+    confirmPay.focus({ preventScroll: true });
+  }
+
+  confirmPay.addEventListener('click', () => {
+    if (state.busy) return;
+    if (cartTotal() < MIN_ONLINE) {
+      confirmError.textContent = 'Online payment needs an order of at least \u20B120.00.';
+      return;
+    }
+    requestQr();
+  });
+
+  $('csConfirmBack').addEventListener('click', closeAll);
+  $('csConfirmClose').addEventListener('click', closeAll);
+
+  /* ---------- step 2: ask the server for a QR ---------- */
+  async function requestQr() {
+    state.busy = true;
+    confirmPay.disabled = true;
+    confirmPay.textContent = 'Creating QR\u2026';
+    confirmError.textContent = '';
+
+    try {
+      const res = await fetch(START_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(state.payload)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        console.error('[checkout] ' + START_URL + ' replied', res.status, data);
+        throw new Error(data.error || ('Payment server replied ' + res.status + ' from ' + START_URL));
+      }
+
+      const code = data.code || data.orderCode || data.order_code || data.orderId;
+      const qr = data.qr || data.qrCode || data.qr_code || data.checkoutUrl || data.url;
+      if (!code || !qr) throw new Error('The payment started but no QR code came back');
+
+      state.code = code;
+      const expires = Date.parse(data.expiresAt || data.expires_at || '');
+      openQr(qr, Number(data.amount || cartTotal()), Number.isFinite(expires) ? expires : Date.now() + 15 * 60 * 1000);
+      startPolling();
+    } catch (err) {
+      confirmError.textContent = err.message;
+    } finally {
+      state.busy = false;
+      confirmPay.disabled = false;
+      confirmPay.textContent = 'Confirm & get QR';
+    }
+  }
+
+  /* ---------- step 3: QR, countdown, polling ---------- */
+  function openQr(qr, amount, expiresAt) {
+    state.expiresAt = expiresAt;
+
+    qrImage.onerror = () => { qrImage.alt = 'Could not load the QR image'; };
+    qrImage.src = QR_IMAGE_API + encodeURIComponent(qr);
+
+    qrKicker.textContent = 'SCAN TO PAY';
+    document.getElementById('csQrTitle').textContent = state.method === 'maya'
+      ? 'Scan with your Maya app'
+      : 'Scan with your GCash app';
+
+    qrAmount.textContent = pesos(amount);
+    qrStatus.textContent = 'Waiting for your payment\u2026';
+    qrStatus.className = 'cs-qr-status';
+    qrTimer.style.display = '';
+    document.getElementById('csQrSub').style.display = '';
+    qrCancel.hidden = false;
+    qrCancel.disabled = false;
+    qrCancel.textContent = 'Cancel payment';
+    qrDone.hidden = true;
+
+    if (/^https?:\/\//i.test(qr)) {
+      qrOpen.href = qr;
+      qrOpen.hidden = false;
+    } else {
+      qrOpen.hidden = true;
+      qrOpen.removeAttribute('href');
+    }
+
+    hide(confirmModal);
+    show(qrModal);
+    startCountdown();
+  }
+
+  function startCountdown() {
+    if (state.tickTimer) clearInterval(state.tickTimer);
+    const paint = () => {
+      const left = Math.max(0, Math.floor((state.expiresAt - Date.now()) / 1000));
+      const mm = String(Math.floor(left / 60)).padStart(2, '0');
+      const ss = String(left % 60).padStart(2, '0');
+      qrTimer.textContent = left > 0 ? mm + ':' + ss + ' left to pay' : 'This QR code has expired';
+      qrTimer.classList.toggle('is-low', left <= 60);
+      if (left === 0) {
+        stopTimers();
+        qrStatus.textContent = 'Expired before payment. Your order was not sent to the counter.';
+        qrStatus.className = 'cs-qr-status is-failed';
+        qrCancel.textContent = 'Close';
+      }
+    };
+    paint();
+    state.tickTimer = setInterval(paint, 1000);
+  }
+
+  function startPolling() {
+    stopPolling();
+    state.pollTimer = setInterval(checkStatus, 3000);
+    setTimeout(checkStatus, 900);
+  }
+
+  async function checkStatus() {
+    if (!state.code) return;
+    try {
+      const res = await fetch(statusUrl(state.code), { headers: { Accept: 'application/json' } });
+      if (!res.ok) return;
+      const data = await res.json();
+      const status = String(data.status || '').toLowerCase();
+
+      if (['completed', 'paid', 'succeeded', 'settled'].includes(status)) return onPaid(data);
+      if (['failed', 'expired', 'canceled', 'cancelled'].includes(status)) return onDead(status);
+    } catch {
+      /* a dropped request is not a failed payment; the next tick retries */
+    }
+  }
+
+  function onPaid(data) {
+    stopTimers();
+    qrKicker.textContent = 'PAID';
+    // One paid label only: the kicker above. The countdown has nothing left to
+    // count and the scan instructions no longer apply, so both leave the modal.
+    qrTimer.style.display = 'none';
+    qrTimer.classList.remove('is-low');
+    document.getElementById('csQrTitle').textContent = 'Payment received';
+    document.getElementById('csQrSub').style.display = 'none';
+    qrStatus.textContent = 'Your order is now with Coffee Spot.';
+    qrStatus.className = 'cs-qr-status is-paid';
+    qrOpen.hidden = true;
+    qrCancel.hidden = true;
+    qrDone.hidden = false;
+    qrDone.focus({ preventScroll: true });
+
+    if (window.CSCartClear) window.CSCartClear();
+
+    const orderCode = data.orderCode || data.order_code || (data.order && data.order.code);
+    if (orderCode) qrStatus.textContent += ' Reference: ' + orderCode;
+  }
+
+  function onDead(status) {
+    stopTimers();
+    qrStatus.textContent = status === 'expired'
+      ? 'The QR code expired before payment. Place the order again to get a new one.'
+      : 'The payment did not go through. You can pay at the counter instead.';
+    qrStatus.className = 'cs-qr-status is-failed';
+    qrCancel.hidden = false;
+    qrCancel.textContent = 'Close';
+  }
+
+  function stopPolling() {
+    if (state.pollTimer) clearInterval(state.pollTimer);
+    state.pollTimer = null;
+  }
+
+  function stopTimers() {
+    stopPolling();
+    if (state.tickTimer) clearInterval(state.tickTimer);
+    state.tickTimer = null;
+  }
+
+  qrDone.addEventListener('click', () => {
+    closeAll();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  qrCancel.addEventListener('click', closeAll);
+
+  overlay.addEventListener('click', (e) => {
+    if (e.target !== overlay) return;
+    // A stray tap must not throw away an order that is mid-payment.
+    if (state.pollTimer) return;
+    closeAll();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (qrModal.classList.contains('open') && state.pollTimer) return;
+    if (overlay.classList.contains('open')) closeAll();
+  });
+
+  window.CSCheckout = { start };
+})();
 
 // Run the function on page load
 renderDynamicMenu();

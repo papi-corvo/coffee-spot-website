@@ -2,6 +2,17 @@ const express = require('express');
 const router = express.Router();
 const orderService = require('../db/orders');
 const {verifyToken} = require('../middleware/authMiddleware');
+const { db } = require('../db/db');
+
+// Orders are taken by employees. An admin account has its own pages and must
+// never be recorded as the person who accepted or paid for an order.
+function employeeOnly(req, res, next) {
+  const row = db.prepare('SELECT role FROM staff WHERE id = ?').get(req.staff && req.staff.id);
+  if (!row || row.role === 'admin') {
+    return res.status(403).json({ error: 'Only employee accounts can handle orders.' });
+  }
+  next();
+}
 
 // POST: Customer places an order
 router.post('/', (req, res) => {
@@ -36,7 +47,7 @@ router.get('/:code', verifyToken, (req, res) => {
 });
 
 // POST a payment for an order
-router.post('/:code/pay', verifyToken, (req, res) => {
+router.post('/:code/pay', verifyToken, employeeOnly, (req, res) => {
   try {
     const staffId = req.staff.id; // Assuming the staff ID is available in the token payload
     const paidOrder = orderService.payOrder(req.params.code, { ...req.body, staffId });
@@ -46,8 +57,19 @@ router.post('/:code/pay', verifyToken, (req, res) => {
   }
 });
 
+// POST: Give the money back on a paid order (record only, never erases the sale)
+router.post('/:code/refund', verifyToken, employeeOnly, (req, res) => {
+  try {
+    const staffId = req.staff.id;
+    const refunded = orderService.refundOrder(req.params.code, { reason: req.body && req.body.reason, staffId });
+    res.json(refunded);
+  } catch (error) {
+    res.status(error.status || 400).json({ error: error.message });
+  }
+});
+
 // POST: Update order status (Accept, Reject, Void)
-router.post('/:code/status', verifyToken, (req, res) => {
+router.post('/:code/status', verifyToken, employeeOnly, (req, res) => {
   try {
     const { status, reason} = req.body;
     const staffId = req.staff.id; // Assuming the staff ID is available in the token payload
@@ -55,6 +77,16 @@ router.post('/:code/status', verifyToken, (req, res) => {
     res.json(updatedOrder);
   } catch (error) {
     res.status(400).json({ error: error.message });
+  }
+});
+
+// POST: Close a paid order (accepted -> done). No money changes hands here.
+router.post('/:code/complete', verifyToken, employeeOnly, (req, res) => {
+  try {
+    const completed = orderService.completeOrder(req.params.code, { staffId: req.staff.id });
+    res.json(completed);
+  } catch (error) {
+    res.status(error.status || 400).json({ error: error.message });
   }
 });
 

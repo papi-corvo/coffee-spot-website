@@ -6,6 +6,7 @@
   <title>Coffee Spot | Admin</title>
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/admin.css">
+  <link rel="stylesheet" href="css/admin-refunds.css">
 </head>
 <body>
   <div class="ad" id="adApp">
@@ -20,6 +21,7 @@
         <a class="ad-link" href="#overview" data-view="overview">Overview</a>
         <a class="ad-link" href="#employees" data-view="employees">Employees</a>
         <a class="ad-link" href="#menu" data-view="menu">Menu</a>
+        <a class="ad-link" href="#lockouts" data-view="lockouts">Locked accounts</a>
       </nav>
     </aside>
 
@@ -50,10 +52,18 @@
           <input class="ad-input" type="search" id="empSearch" placeholder="Search name, code or email" aria-label="Search employees">
           <button class="ad-btn ad-btn--primary" type="button" id="empAdd">+ Register employee</button>
         </div>
-        <p class="emp-note">Cashiers log in with an employee code and a 6-digit PIN. Admins log in with an email and a password. A login is shown once when it is created, so copy it before closing the panel.</p>
         <article class="ad-card"><div class="ad-scroll"><table class="ad-table" id="adEmployees"></table></div></article>
       </section>
 
+      <!-- ===== LOCKED ACCOUNTS VIEW ===== -->
+      <section class="ad-view" id="view-lockouts" hidden>
+        <article class="ad-card">
+          <h2>Locked accounts</h2>
+          <p class="ad-hint">5 wrong tries locks an account for 15 minutes. If the person is at the counter right now, unlock them here.</p>
+          <div class="ad-scroll"><table class="ad-table" id="adLockouts"></table></div>
+        </article>
+      </section>
+      
       <!-- ===== MENU VIEW ===== -->
       <section class="ad-view" id="view-menu" hidden>
         <div class="ad-toolbar">
@@ -66,21 +76,61 @@
   </div>
 
   <!-- ===== Register Employee Dialog ===== -->
-  <dialog class="ad-dialog" id="empDialog">
+  <dialog class="ad-dialog" id="empDialog" aria-labelledby="empDialogTitle">
     <form method="dialog" id="empForm" novalidate>
-      <h2 id="empDialogTitle">Register employee</h2>
-      <label class="ad-field">Full name <input class="ad-input" id="empName" autocomplete="off" maxlength="60"></label>
-      <label class="ad-field">Role
-        <select class="ad-input" id="empRole"><option value="cashier">Cashier</option><option value="admin">Admin</option></select>
-      </label>
-      <label class="ad-field" id="empEmailField" hidden>Email (admin login) <input class="ad-input" id="empEmail" type="email" autocomplete="off"></label>
-      <p class="ad-hint" id="empHint">Cashiers log in with an employee code and a 6-digit PIN. The code and PIN are shown once on the next screen.</p>
-      <p class="ad-hint" id="empRoleWarning" role="status" hidden style="color: var(--danger, #a6371d); font-weight: 700;"></p>
-      <p class="ad-error" id="empError" role="alert"></p>
-      <div class="ad-dialog-actions">
-        <button class="ad-btn" type="submit" value="cancel">Cancel</button>
-        <button class="ad-btn ad-btn--primary" type="button" id="empSave">Create employee</button>
+
+      <header class="emp-head">
+        <span class="emp-head-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+        </span>
+        <div>
+          <span class="emp-kicker">Team access</span>
+          <h2 id="empDialogTitle">Register employee</h2>
+          <p id="empDialogSub">Create a login for a new team member.</p>
+        </div>
+        <button class="emp-x" type="submit" value="cancel" aria-label="Close">&times;</button>
+      </header>
+
+      <div class="emp-body">
+        <label class="ad-field">Full name
+          <input class="ad-input" id="empName" autocomplete="off" maxlength="60" placeholder="e.g. Maria Santos">
+        </label>
+
+        <div class="ad-field" role="group" aria-labelledby="empRoleLabel">
+          <span id="empRoleLabel">Role</span>
+          <div class="emp-roles">
+            <button type="button" class="emp-role is-active" data-role="cashier" aria-pressed="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+              <strong>Cashier</strong>
+              <small>Takes orders and payments</small>
+            </button>
+            <button type="button" class="emp-role" data-role="admin" aria-pressed="false">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              <strong>Admin</strong>
+              <small>Manages menu, staff and sales</small>
+            </button>
+          </div>
+          <!-- stays in the page so admin.js keeps reading/writing empRole -->
+          <select class="emp-role-select" id="empRole" tabindex="-1" aria-hidden="true">
+            <option value="cashier">Cashier</option>
+            <option value="admin">Admin</option>
+          </select>
+        </div>
+
+        <label class="ad-field" id="empEmailField" hidden>Email (admin login)
+          <input class="ad-input" id="empEmail" type="email" autocomplete="off" placeholder="name@coffeespot.com">
+        </label>
+
+        <p class="ad-hint emp-callout" id="empHint">Cashiers log in with an employee code and a 6-digit PIN. The code and PIN are shown once on the next screen.</p>
+        <p class="ad-hint emp-warning" id="empRoleWarning" role="status" hidden></p>
+        <p class="ad-error" id="empError" role="alert"></p>
       </div>
+
+      <footer class="emp-foot">
+        <button class="ad-btn" type="button" id="empCancel">Cancel</button>
+        <button class="ad-btn ad-btn--primary" type="button" id="empSave">Create employee</button>
+      </footer>
+
     </form>
   </dialog>
 
@@ -170,7 +220,7 @@
       <p class="ad-error" id="addItemError" role="alert"></p>
       
       <div class="ad-dialog-actions" style="margin-top: 1.5rem;">
-        <button class="ad-btn" type="submit" value="cancel">Cancel</button>
+        <button class="ad-btn" type="button" id="addItemCancel">Cancel</button>
         <button class="ad-btn ad-btn--primary" type="button" id="btnSaveNewItem">Save Item</button>
       </div>
       
@@ -204,7 +254,39 @@
     </div>
   </dialog>
 
+  <!-- ===== Refund record (opened from a refunded order) ===== -->
+  <dialog class="ad-dialog ad-refund" id="refundDialog">
+    <span class="ad-refund-kicker">Refund record</span>
+    <h2 id="refundTitle">Order</h2>
+    <p class="ad-refund-sub" id="refundSub"></p>
+
+    <div class="ad-refund-head">
+      <span>Amount refunded</span>
+      <strong id="refundAmount">&#8369;0.00</strong>
+    </div>
+
+    <dl class="ad-refund-grid">
+      <div class="ad-refund-full">
+        <dt>Reason</dt>
+        <dd id="refundReason">&mdash;</dd>
+      </div>
+      <div><dt>Refunded by</dt><dd id="refundStaff">&mdash;</dd></div>
+      <div><dt>Mode of payment</dt><dd id="refundMethod">&mdash;</dd></div>
+      <div><dt>Refunded on</dt><dd id="refundDate">&mdash;</dd></div>
+      <div><dt>Time</dt><dd id="refundTime">&mdash;</dd></div>
+      <div><dt>Paid on</dt><dd id="refundPaid">&mdash;</dd></div>
+      <div><dt>Merchant ref.</dt><dd id="refundRef">&mdash;</dd></div>
+    </dl>
+
+    <p class="ad-refund-foot">The payment and its receipt are kept on record. This order is marked Refunded and the money was handed back at the counter.</p>
+
+    <div class="ad-dialog-actions">
+      <button type="button" class="ad-btn" id="refundClose">Close</button>
+    </div>
+  </dialog>
+
   <div class="ad-toast" id="adToast" role="status" aria-live="polite"></div>
   <script src="js/admin.js" defer></script>
+  <script src="js/admin-refunds.js" defer></script>
 </body>
 </html>

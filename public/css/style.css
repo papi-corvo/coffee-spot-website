@@ -3950,6 +3950,7 @@ body.order-setup-active { overflow: hidden; }
 .lg-error {
   margin-bottom: 1rem; padding: .7rem .9rem; border-radius: 10px;
   background: #fff0ed; color: #a6371d; font-size: .82rem; font-weight: 700;
+  text-align: center; letter-spacing: .02em; line-height: 1.4;
 }
 .lg-error[hidden] { display: none; }
 .lg-submit {
@@ -3959,6 +3960,39 @@ body.order-setup-active { overflow: hidden; }
   box-shadow: var(--shadow-md);
 }
 .lg-submit:disabled { opacity: .6; cursor: wait; }
+
+/* ---------- show/hide password (admin password + staff PIN) ---------- */
+.lg-pw { position: relative; display: block; }
+.lg-field .lg-pw input { width: 100%; box-sizing: border-box; padding-right: 2.8rem; }   /* room for the eye */
+.lg-eye {
+  position: absolute; top: 50%; right: .45rem;
+  transform: translateY(-50%);
+  display: grid; place-items: center;
+  width: 30px; height: 30px; padding: 0;
+  border: 0; border-radius: 8px;
+  background: transparent; color: var(--ink-muted);
+  cursor: pointer;
+}
+.lg-eye:hover,
+.lg-eye:focus-visible { color: var(--caramel); }
+.lg-eye:focus-visible { outline: 2px solid rgba(227, 90, 31, .35); outline-offset: 1px; }
+.lg-eye svg { display: block; }
+.lg-eye-off { display: none; }
+.lg-eye[aria-pressed="true"] .lg-eye-off { display: inline; }
+
+/* ---------- role pill on the staff card (same look as .lg-admin-badge) ---------- */
+.lg-role-badge {
+  margin-left: auto;
+  padding: .2rem .6rem;
+  border-radius: 999px;
+  background: var(--caramel);
+  color: var(--white);
+  font-size: .7rem;
+  font-weight: 800;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
 
 .cx-logout {
   margin-left: .75rem;
@@ -4317,18 +4351,54 @@ body.order-setup-active { overflow: hidden; }
 
 
 /* ---------- STEP 8 · Dialogs ---------- */
+/* The browser centres a dialog with margin: auto, but the page-wide margin reset
+   removes that, which used to leave this box stuck in the top-left corner.
+   Say it explicitly and pin it to the viewport so it is centred every time. */
 .cx-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
   width: min(400px, 92vw);
-  padding: 1.5rem;
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+  margin: auto;
+  padding: 1.4rem 1.5rem 1.2rem;
   border: 0;
   border-radius: var(--radius-md);
-  background: var(--linen);
+  background: linear-gradient(180deg, var(--linen), var(--cream));
   color: var(--ink);
   box-shadow: var(--shadow-lg);
 }
 .cx-dialog::backdrop { background: rgba(46, 20, 16, .55); }
-.cx-dialog form { display: grid; gap: .5rem; }
-.cx-dialog-actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: .8rem; }
+.cx-dialog form { display: grid; gap: .7rem; }
+.cx-dialog .cx-title {
+  margin: 0;
+  padding-bottom: .7rem;
+  border-bottom: 1px solid rgba(46, 20, 16, .1);
+  color: var(--espresso);
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 600;
+  letter-spacing: -.01em;
+}
+.cx-dialog-note {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: .82rem;
+  line-height: 1.5;
+}
+.cx-dialog .cx-field { margin-top: 0; }
+.cx-dialog .cx-input {
+  padding: .65rem .8rem;
+  background: var(--white);
+  font: 700 .9rem var(--font-body);
+}
+.cx-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: .6rem;
+  margin-top: .3rem;
+}
 
 
 /* ---------- STEP 9 · Smaller screens ----------
@@ -4826,3 +4896,53 @@ body.order-setup-active { overflow: hidden; }
   color: var(--espresso);
   box-shadow: 0 0 0 1px var(--caramel);
 }
+
+/* ===== QR PAYMENT: confirm details -> scan ===== */
+.cs-pay-overlay{position:fixed;inset:0;background:rgba(24,10,5,.62);opacity:0;visibility:hidden;transition:opacity .2s ease,visibility .2s ease;z-index:120}
+.cs-pay-overlay.open{opacity:1;visibility:visible}
+
+.cs-pay-modal{position:fixed;top:50%;left:50%;width:min(520px,calc(100% - 28px));max-height:88vh;overflow:auto;transform:translate(-50%,-46%);background:#fffdf9;color:#2b1b12;border-radius:22px;padding:26px 24px 22px;box-shadow:0 30px 70px rgba(30,12,6,.35);opacity:0;visibility:hidden;transition:opacity .22s ease,transform .22s ease,visibility .22s ease;z-index:121}
+.cs-pay-modal.open{opacity:1;visibility:visible;transform:translate(-50%,-50%)}
+.cs-pay-modal h3{margin:6px 0 4px;font-size:1.3rem;letter-spacing:-.01em}
+.cs-pay-kicker{display:inline-block;font-size:.66rem;letter-spacing:.16em;font-weight:700;color:#9a6b4a}
+.cs-pay-sub{margin:0 0 14px;font-size:.86rem;line-height:1.5;color:#7a6252}
+.cs-pay-close{position:absolute;top:12px;right:12px;width:34px;height:34px;border:0;border-radius:50%;background:rgba(58,23,16,.07);color:#3a1710;font-size:20px;line-height:1;cursor:pointer}
+.cs-pay-close:hover{background:rgba(58,23,16,.14)}
+
+.cs-pay-summary{display:flex;flex-direction:column;gap:8px;margin:14px 0 16px;padding:14px 16px;border:1px solid rgba(58,23,16,.12);border-radius:16px;background:#fff}
+.cs-pay-row{display:flex;justify-content:space-between;gap:14px;font-size:.87rem}
+.cs-pay-row span:first-child{color:#8a7263}
+.cs-pay-row span:last-child{text-align:right;font-weight:600;color:#2b1b12}
+.cs-pay-row.is-total{border-top:1px dashed rgba(58,23,16,.18);padding-top:9px;margin-top:2px;font-size:.95rem}
+.cs-pay-row.is-total span:last-child{font-size:1.05rem;color:#3a1710}
+.cs-pay-items{display:flex;flex-direction:column;gap:4px;font-size:.85rem;color:#4a352a}
+.cs-pay-items .cs-pay-row span:last-child{font-weight:500;color:#8a7263}
+
+.cs-pay-error{min-height:18px;margin:0 0 8px;font-size:.8rem;font-weight:600;color:#b3261e}
+.cs-pay-actions{display:flex;gap:10px}
+.cs-pay-primary{flex:1;padding:13px 18px;border:0;border-radius:13px;background:#3a1710;color:#fff;font-size:.9rem;font-weight:700;letter-spacing:.02em;cursor:pointer;transition:background .15s ease,opacity .15s ease}
+.cs-pay-primary:hover{background:#4d1f15}
+.cs-pay-primary[disabled]{opacity:.55;cursor:not-allowed}
+.cs-pay-ghost{flex:0 0 auto;padding:13px 16px;border:1.5px solid rgba(58,23,16,.18);border-radius:13px;background:transparent;color:#4a352a;font-size:.85rem;font-weight:600;cursor:pointer}
+.cs-pay-ghost:hover{border-color:rgba(58,23,16,.36)}
+
+.cs-pay-modal-qr{text-align:center}
+.cs-qr-frame{display:grid;place-items:center;margin:6px auto 12px;padding:14px;border-radius:20px;background:#fff;border:1px solid rgba(58,23,16,.12);width:fit-content;box-shadow:0 10px 26px rgba(58,23,16,.1)}
+.cs-qr-frame img{display:block;width:236px;height:236px;object-fit:contain}
+.cs-qr-amount{font-size:1.5rem;font-weight:800;letter-spacing:-.02em;color:#3a1710}
+.cs-qr-timer{margin-top:2px;font-size:.8rem;font-weight:600;color:#9a6b4a}
+.cs-qr-timer.is-low{color:#b3261e}
+.cs-qr-status{min-height:20px;margin:8px 0 4px;font-size:.84rem;color:#7a6252}
+.cs-qr-status.is-paid{color:#1f7a3d;font-weight:700}
+.cs-qr-status.is-failed{color:#b3261e;font-weight:700}
+.cs-qr-open{display:inline-block;margin:2px 0 12px;font-size:.8rem;font-weight:600;color:#3a1710;text-decoration:underline}
+
+@media (max-width:520px){
+  .cs-pay-modal{padding:22px 16px 18px;max-height:92vh}
+  .cs-qr-frame img{width:198px;height:198px}
+}
+
+/* Paid summary: keep the label intact, let long refs wrap on the value side. */
+.cx-paid .cx-total-row { align-items: start; gap: 0.75rem; }
+.cx-paid .cx-total-row > span:first-child { white-space: nowrap; flex: 0 0 auto; }
+.cx-paid .cx-total-row > span:last-child { text-align: right; overflow-wrap: anywhere; word-break: break-word; font-variant-numeric: tabular-nums; }

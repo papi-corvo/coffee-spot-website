@@ -487,6 +487,43 @@
   </div>
 
 
+    <!-- ===== QR PAYMENT: confirm details -> scan ===== -->
+  <div class="cs-pay-overlay" id="csPayOverlay"></div>
+
+  <section class="cs-pay-modal" id="csConfirmModal" role="dialog" aria-modal="true" aria-labelledby="csConfirmTitle" aria-hidden="true">
+    <button type="button" class="cs-pay-close" id="csConfirmClose" aria-label="Close">&times;</button>
+    <span class="cs-pay-kicker">CHECK YOUR DETAILS</span>
+    <h3 id="csConfirmTitle">Is everything correct?</h3>
+    <p class="cs-pay-sub">Confirm these details and we&rsquo;ll send your order to Coffee Spot.</p>
+    <div class="cs-pay-summary" id="csConfirmDetails"></div>
+    <p class="cs-pay-error" id="csConfirmError" role="alert"></p>
+    <div class="cs-pay-actions">
+      <button type="button" class="cs-pay-ghost" id="csConfirmBack">Back</button>
+      <button type="button" class="cs-pay-primary" id="csConfirmPay">Confirm &amp; get QR</button>
+    </div>
+  </section>
+
+  <section class="cs-pay-modal cs-pay-modal-qr" id="csQrModal" role="dialog" aria-modal="true" aria-labelledby="csQrTitle" aria-hidden="true">
+    <span class="cs-pay-kicker" id="csQrKicker">SCAN TO PAY</span>
+    <h3 id="csQrTitle">Scan with your GCash or Maya app</h3>
+    <p class="cs-pay-sub" id="csQrSub">Choose Scan QR in your app and pay the exact amount shown.</p>
+
+    <div class="cs-qr-frame">
+      <img id="csQrImage" alt="Payment QR code" width="236" height="236">
+    </div>
+
+    <div class="cs-qr-amount" id="csQrAmount">&#8369;0.00</div>
+    <div class="cs-qr-timer" id="csQrTimer">15:00 left to pay</div>
+    <p class="cs-qr-status" id="csQrStatus" aria-live="polite">Waiting for your payment&hellip;</p>
+
+    <a class="cs-qr-open" id="csQrOpen" href="#" target="_blank" rel="noopener noreferrer" hidden>Open the payment page instead</a>
+
+    <div class="cs-pay-actions">
+      <button type="button" class="cs-pay-ghost" id="csQrCancel">Cancel payment</button>
+      <button type="button" class="cs-pay-primary" id="csQrDone" hidden>Done</button>
+    </div>
+  </section>
+
   <!-- ===== SCRIPTS ===== -->
   <script src="js/coffeespo.js" defer></script>
   <script src="js/delivery-locations.js" defer></script>

@@ -25,6 +25,16 @@
     stats: async () => { const res = await fetch('/api/admin/stats'); if (!res.ok) throw new Error('Failed'); return await res.json(); },
     employees: async () => { const res = await fetch('/api/admin/employees'); if (!res.ok) throw new Error('Failed'); return await res.json(); },
     menu: async () => { const res = await fetch('/api/admin/menu'); if (!res.ok) throw new Error('Failed'); return await res.json(); },
+    lockouts: async () => { const res = await fetch('/api/admin/lockouts'); if (!res.ok) throw new Error('Failed'); return await res.json(); },
+    unlock: async (key) => {
+      const res = await fetch('/api/admin/lockouts/unlock', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key })
+      });
+      if (!res.ok) throw new Error('Failed to unlock');
+      return await res.json();
+    },
     registerEmployee: (payload) => send('/api/admin/employees', 'POST', payload),
     updateEmployee: (id, patch) => send(`/api/admin/employees/${id}`, 'PATCH', patch),
     resetCredentials: (id) => send(`/api/admin/employees/${id}/credentials`, 'POST', {}),
@@ -72,6 +82,45 @@
     toastTimer = setTimeout(() => t.classList.remove('is-on'), 2600);
   }
 
+  // ---------- REFUND RECORD ----------
+  // A refunded row in Recent orders opens its record: why, when, and by whom.
+  // Delegated once on the document, so re-rendering the table never stacks handlers.
+  document.addEventListener('click', (e) => {
+    const row = e.target.closest('#adOrders tbody tr');
+    if (!row) return;
+    const badge = row.querySelector('.ad-badge');
+    const state = String((badge && (badge.dataset.s || badge.textContent)) || '').trim().toLowerCase();
+    if (state !== 'refunded') return;
+    const code = row.querySelector('b');
+    if (code) openRefund(code.textContent.trim());
+  });
+
+  async function openRefund(code) {
+    const dlg = $('refundDialog');
+    if (!dlg || !code) return;
+    try {
+      const res = await fetch(`/api/admin/refunds/${encodeURIComponent(code)}`, { headers: { Accept: 'application/json' } });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not read that refund.');
+
+      $('refundTitle').textContent = `Order ${data.code}`;
+      $('refundSub').textContent = `${data.customer} \u00b7 ${data.type}`;
+      $('refundAmount').textContent = peso(data.amount);
+      $('refundReason').textContent = data.reason;
+      $('refundStaff').textContent = data.staff || 'Not recorded';
+      $('refundMethod').textContent = data.method || '\u2014';
+      $('refundDate').textContent = data.date;
+      $('refundTime').textContent = data.time;
+      $('refundPaid').textContent = data.paidDate ? `${data.paidDate}, ${data.paidTime}` : '\u2014';
+      $('refundRef').textContent = data.merchantRef || '\u2014';
+
+      $('refundClose').onclick = () => dlg.close();
+      dlg.showModal();
+    } catch (err) {
+      alert(err.message);
+    }
+  }
+
   function renderOverview(d) {
     const today = d.week[d.week.length - 1]?.[1] || 0, yesterday = d.week[d.week.length - 2]?.[1] || 0;
     const delta = yesterday ? Math.round(((today - yesterday) / yesterday) * 100) : 0;
@@ -81,6 +130,7 @@
       ['Orders today', d.ordersToday, 'All channels'],
       ['Average order', peso(d.ordersToday ? (today / d.ordersToday) : 0), 'Per order'],
       ['Open orders', open, 'New, accepted or ready'],
+      ['Refunded today', peso(d.refundedToday || 0), `${d.refundCount || 0} refund(s)`],
     ].map(([l, v, n]) => `<article class="ad-card ad-stat"><span>${l}</span><strong>${v}</strong><small>${n}</small></article>`).join('');
 
     const max = Math.max(...d.week.map((w) => w[1]), 1);
@@ -193,6 +243,11 @@
     const role = $('empRole').value;
     const isAdmin = role === 'admin';
     $('empEmailField').hidden = !isAdmin;
+    document.querySelectorAll('.emp-role').forEach((b) => {
+      const on = b.dataset.role === role;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
 
     // Editing someone and changing their role replaces their login, so say so first.
     const roleChanged = !!(editingId && editingRole && role !== editingRole);
@@ -213,6 +268,9 @@
     $('empForm').reset();
     $('empError').textContent = '';
     $('empDialogTitle').textContent = emp ? 'Edit employee' : 'Register employee';
+    $('empDialogSub').textContent = emp
+      ? 'Update details. Changing the role issues a new login.'
+      : 'Create a login for a new team member.';
     $('empSave').textContent = emp ? 'Save changes' : 'Create employee';
     $('empName').value = emp ? emp.name : '';
     $('empRole').value = emp ? emp.role : 'cashier';
@@ -224,7 +282,26 @@
   }
 
   $('empRole').addEventListener('change', syncEmployeeForm);
+    // role cards drive the hidden <select>, so the old logic keeps working
+  document.querySelector('.emp-roles').addEventListener('click', (e) => {
+    const card = e.target.closest('.emp-role');
+    if (!card) return;
+    $('empRole').value = card.dataset.role;
+    $('empRole').dispatchEvent(new Event('change'));
+  });
+
+  // Enter inside a text field saves instead of closing the dialog (see recommendations)
+  $('empDialog').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.matches('#empName, #empEmail')) {
+      e.preventDefault();
+      $('empSave').click();
+    }
+  });
   $('empAdd').addEventListener('click', () => openEmployeeDialog(null));
+  $('empCancel').addEventListener('click', () => $('empDialog').close());
+  $('empForm').addEventListener('keydown', (e) => {          // Enter in a text box = Save (it used to act as Cancel)
+    if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); $('empSave').click(); }
+  });
 
   $('empSave').addEventListener('click', async () => {
     const name = $('empName').value.replace(/\s+/g, ' ').trim();
@@ -493,7 +570,60 @@
     $('variantCancel').onclick = () => { $('variantDialog').close(); };
   });
 
-  const TITLES = { overview: 'Overview', employees: 'Employees', menu: 'Menu' };
+  const TITLES = { overview: 'Overview', employees: 'Employees', menu: 'Menu', lockouts: 'Locked accounts' };
+
+  let lockouts = [];
+  let lockTick = null;
+
+  function renderLockouts() {
+    const table = $('adLockouts');
+    if (!table) return;
+
+    const now = Date.now();
+    const rows = lockouts
+      .map((l) => ({ ...l, left: Math.max(0, Math.ceil((l.endsAt - now) / 1000)) }))
+      .filter((l) => l.left > 0);
+
+    table.innerHTML = '<thead><tr><th>Account</th><th>Type</th><th>Employee</th><th class="ad-num">Time left</th><th></th></tr></thead><tbody>' +
+      (rows.map((l) => {
+        const m = Math.floor(l.left / 60);
+        const s = String(l.left % 60).padStart(2, '0');
+        return `<tr>
+          <td><b>${esc(l.account)}</b></td>
+          <td>${l.type === 'admin' ? 'Admin' : 'Cashier'}</td>
+          <td>${esc(l.name || '—')}</td>
+          <td class="ad-num"><span class="ad-badge" data-s="inactive">${m}:${s}</span></td>
+          <td class="ad-num"><button class="ad-btn ad-sm" type="button" data-unlock="${esc(l.key)}">Unlock</button></td>
+        </tr>`;
+      }).join('') || '<tr><td colspan="5" class="ad-empty">Nobody is locked out.</td></tr>') + '</tbody>';
+  }
+
+  async function loadLockouts() {
+    try {
+      const data = await api.lockouts();
+      lockouts = (data.lockouts || []).map((l) => ({ ...l, endsAt: Date.now() + (Number(l.secondsLeft) || 0) * 1000 }));
+      renderLockouts();
+    } catch (err) {
+      console.error('Lockouts load failed:', err.message);
+    }
+  }
+
+  $('adLockouts')?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-unlock]');
+    if (!btn) return;
+    const key = btn.dataset.unlock;
+    btn.disabled = true;
+    try {
+      await api.unlock(key);
+      toast('Unlocked');
+      await loadLockouts();
+    } catch (err) {
+      btn.disabled = false;
+      toast(err.message || 'Could not unlock');
+    }
+  });
+
+  if (!lockTick) lockTick = setInterval(renderLockouts, 1000);
   function show() {
     const view = TITLES[location.hash.slice(1)] ? location.hash.slice(1) : 'overview';
     document.querySelectorAll('.ad-view').forEach((s) => { s.hidden = s.id !== 'view-' + view; });
@@ -516,6 +646,8 @@
       renderOverview(await api.stats());
       employees = await api.employees(); renderEmployees();
       menu = await api.menu(); renderMenu();
+      await loadLockouts();
+      setInterval(loadLockouts, 15000);
       show();
     } catch (error) {
       window.location.href = 'admin-login.html';
@@ -770,6 +902,10 @@
   });
 
   // 2. Add Variant Row Manually
+  $('addItemCancel').addEventListener('click', () => addItemDialog.close());
+  $('addItemForm').addEventListener('keydown', (e) => {      // Enter must not act as Cancel; price boxes already handle Enter themselves
+    if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault();
+  });
   $('btnAddVariantRow').addEventListener('click', () => {
     const currentCat = $('addItemCategory').value;
     addItemVariantsContainer.appendChild(createVariantRow('', currentCat));

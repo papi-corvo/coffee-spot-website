@@ -49,4 +49,13 @@ function migrate() {
 const applied = migrate();
 if (applied.length) console.log('[db] applied migrations:', applied.join(', '));
 
-module.exports = { db, migrate, DB_FILE };
+// Fold the write-ahead log back into data/coffeespot.db so external SQLite
+// viewers that only read the main .db file can see the data.
+function checkpoint() {
+  try { db.pragma('wal_checkpoint(TRUNCATE)'); } catch (err) { console.warn('[db] checkpoint skipped:', err.message); }
+}
+checkpoint();
+process.on('SIGINT', () => { checkpoint(); db.close(); process.exit(0); });
+process.on('SIGTERM', () => { checkpoint(); db.close(); process.exit(0); });
+
+module.exports = { db, migrate, DB_FILE, checkpoint };

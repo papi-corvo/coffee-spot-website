@@ -11,7 +11,14 @@
     tin: '000-000-000-000',          
     website: '',
   };
-  const CASHIER = 'Maria S.';        
+    // Set by cashier.js from the login session. Falls back to a neutral label.
+  const cashierName = () => (typeof window.COFFEE_SPOT_CASHIER === 'string' && window.COFFEE_SPOT_CASHIER.trim()) || 'Cashier';
+  // The person at the counter is whoever is logged in, so their name is what the
+  // receipt carries - whether the order came from the website or the till.
+  // The name on a receipt is the staff member who accepted the order, or the one
+  // who took the payment if it was settled without an explicit accept. It is
+  // never the person doing the reprint.
+  const cashierLabel = (o) => o.acceptedBy || o.cashier || cashierName();       
   const VAT_REGISTERED = false;      
   const VAT_RATE = 0.12;
   const FOOTER_NOTE = 'Thank you! Come again.';
@@ -32,7 +39,9 @@
   // 1. THERMAL PRINT BUILD LOGIC (Restored)
   // ==========================================
   function build(o) {
-    const paid = o.status === 'done';
+    // An online order is paid as soon as a payment row exists, even though it
+    // stays at new/accepted. Only legacy counter rows rely on the status.
+    const paid = !!o.payment || o.status === 'done';
     const t = amounts(o);
     const when = new Date(o.paidAt || Date.now());
     const dateStr = when.toLocaleString('en-PH', { year: 'numeric', month: 'short', day: '2-digit', hour: 'numeric', minute: '2-digit' });
@@ -62,11 +71,16 @@
     let payment = '';
     if (paid && o.payment) {
       const p = o.payment;
+      const payRefs = p.refs || [];
+      const sandbox = payRefs.some((r) => (r.environment || '') === 'sandbox');
+      const txnRef = ((payRefs.find((r) => (r.kind || r.ref_kind) === 'transaction') || {}).value || '');
       payment = `<hr>
-        ${row('Paid via', esc(METHOD[p.method] || p.method))}
+        ${row('Paid via', esc(METHOD[p.method] || p.method) + (sandbox ? ' · Sandbox' : ''))}
         ${p.method === 'cash'
           ? row('Cash received', peso(p.cash)) + row('Change', peso(Math.max(0, p.cash - t.total)))
-          : row('Reference no.', esc(p.ref))}`;
+          : row('Reference no.', esc(p.ref || '—')) +
+            (txnRef ? row('HitPay ref.', esc(txnRef)) : '') +
+            (p.customerRef ? row('Customer ref.', esc(p.customerRef)) : '')}`;
     }
 
     const delivery = (o.type === 'Delivery' && a) ? `
@@ -91,7 +105,7 @@
       ${row('Date', esc(dateStr))}
       ${row('Order type', esc(o.type))}
       ${row('Channel', 'Website')}
-      ${row('Cashier', esc(CASHIER))}
+      ${row('Cashier', esc(cashierLabel(o)))}
       ${row('Name', esc(name))}
       ${delivery}
       <hr>
@@ -138,7 +152,7 @@
     document.getElementById('rcpNo').textContent = o.receiptNo || 'N/A';
     document.getElementById('rcpOrderCode').textContent = o.id;
     document.getElementById('rcpDate').textContent = when.toLocaleString('en-PH');
-    document.getElementById('rcpCashier').textContent = CASHIER;
+    document.getElementById('rcpCashier').textContent = cashierLabel(o);
 
     // Populate Items
     document.getElementById('rcpItems').innerHTML = o.items.map(i => `
@@ -151,13 +165,33 @@
 
     // Populate Totals
     document.getElementById('rcpSubtotal').textContent = peso(t.sub);
-    document.getElementById('rcpDiscount').textContent = '-' + peso(t.disc);
+    const dRow = document.getElementById('rcpDiscount');
+    dRow.textContent = '-' + peso(t.disc);
+    if (dRow.parentElement) dRow.parentElement.style.display = t.disc > 0 ? '' : 'none';
+
+    // Name the discount and show the ID, the same as the thermal print does.
+    const dType = o.discount && o.discount.type ? o.discount.type : 'regular';
+    document.getElementById('rcpDiscountLabel').textContent = DISCOUNT[dType] || 'Discount';
+
+    const dIdRow = document.getElementById('rcpDiscountIdRow');
+    if (dType !== 'regular' && o.discount) {
+      document.getElementById('rcpDiscountId').textContent =
+        o.discount.id + (o.discount.name ? ' · ' + o.discount.name : '');
+      dIdRow.style.display = 'flex';
+    } else {
+      document.getElementById('rcpDiscountId').textContent = '';
+      dIdRow.style.display = 'none';
+    }
     document.getElementById('rcpTotal').textContent = peso(t.total);
 
     // Populate Payment
     if (o.payment) {
       const methodUsed = payMethodOverride || o.payment.method;
-      document.getElementById('rcpPaymentMethod').textContent = (METHOD[methodUsed] || methodUsed).toUpperCase();
+      // The environment belongs to the payment, so it is tagged once, here - the
+      // same place the printed slip and the cashier panel put it.
+      const isSandbox = (o.payment.refs || []).some((r) => (r.environment || '') === 'sandbox');
+      document.getElementById('rcpPaymentMethod').textContent =
+        (METHOD[methodUsed] || methodUsed).toUpperCase() + (isSandbox ? ' · Sandbox' : '');
       
       const cashRow = document.getElementById('rcpCashRow');
       const changeRow = document.getElementById('rcpChangeRow');
@@ -170,12 +204,35 @@
         cashRow.style.display = 'flex';
         changeRow.style.display = 'flex';
         refRow.style.display = 'none';
+        const cashTxnRow = document.getElementById('rcpTxnRow');
+        if (cashTxnRow) cashTxnRow.style.display = 'none';
       } else {
         cashRow.style.display = 'none';
         changeRow.style.display = 'none';
+        const refs = o.payment.refs || [];
+        const sandbox = refs.some((r) => (r.environment || '') === 'sandbox');
+        const txn = refs.find((r) => (r.kind || r.ref_kind) === 'transaction');
+        const txnValue = txn ? String(txn.value || txn.ref_value || '') : '';
         const ref = String(o.payment.ref || '').trim();
+        // Sandbox is tagged once: on the provider transaction when we have one,
+        // otherwise on our own reference (sales recorded before we captured it).
         document.getElementById('rcpRef').textContent = ref;
         refRow.style.display = ref ? 'flex' : 'none';
+
+        let txnRow = document.getElementById('rcpTxnRow');
+        if (!txnRow && refRow && refRow.parentNode) {
+          txnRow = document.createElement('div');
+          txnRow.id = 'rcpTxnRow';
+          txnRow.className = refRow.className;
+          txnRow.innerHTML = '<span style="flex:0 0 auto;white-space:nowrap;margin-right:12px">HitPay ref.</span>' +
+                             '<span id="rcpTxn" style="word-break:break-all;text-align:right"></span>';
+          refRow.parentNode.insertBefore(txnRow, refRow.nextSibling);
+        }
+        if (txnRow) {
+          txnRow.style.display = txnValue ? 'flex' : 'none';
+          const txnEl = document.getElementById('rcpTxn');
+          if (txnEl) txnEl.textContent = txnValue;
+        }
       }
     }
 
