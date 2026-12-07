@@ -93,6 +93,16 @@
     }
   }
 
+  /* Forget the remembered order without touching what is on screen.
+     Runs when an order finishes, so the dot goes out and the next open
+     starts from the empty state. */
+  function forgetSaved() {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch (e) {}
+    updateDot();
+  }
+
   function clearSaved() {
     try {
       localStorage.removeItem(STORAGE_KEY);
@@ -166,9 +176,7 @@
 
     var closeBtn = modal.querySelector('.cst-close');
     if (closeBtn) closeBtn.addEventListener('click', closeModal);
-    overlay.addEventListener('click', function (e) {
-      if (e.target === overlay) closeModal();
-    });
+    // Backdrop clicks no longer close the sheet: only the X (or Escape) does.
   }
 
   function setBanner(text, tone) {
@@ -332,6 +340,8 @@
     showChip('', '', false);
     showStages(false);
     setBanner('', null);
+    lastUpdated = 0;
+    setUpdated();
     var empty = modal.querySelector('.cst-empty');
     if (empty) empty.hidden = false;
     stopPolling();
@@ -435,6 +445,7 @@
       }
       var data = normalize(payload);
       paint(data);
+      if (data.statusIndex >= 3 || data.statusIndex === -2) forgetSaved();
       setUpdated(Date.now());
       if (data.statusIndex >= 0 && data.statusIndex < 3) startPolling(currentCode);
     }).catch(function (err) {

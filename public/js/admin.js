@@ -738,22 +738,26 @@
   const hiddenImageInput = $('addItemImage');
   const btnRemoveImage = $('btnRemoveImage');
 
+  // Real size labels per category, taken from the items already loaded.
+  // Prevents the admin from offering a size the customer menu does not know.
+  function categorySizes(category) {
+    const out = [];
+    menu.forEach((m) => {
+      if (m.category !== category) return;
+      (m.variants || []).forEach((v) => {
+        if (v.label && !out.includes(v.label)) out.push(v.label);
+      });
+    });
+    return out.length ? out : ['Regular'];
+  }
+
   // Helper to create a variant row with Category-Aware Pills
   function createVariantRow(label = '', category = 'coffee') {
     const row = document.createElement('div');
     row.className = 'variant-row';
     row.style.cssText = 'display: flex; gap: 8px; margin-bottom: 8px; align-items: center;';
 
-    // Mapping of categories to standard sizes
-    const CATEGORY_SIZES = {
-      coffee: ['Medium', 'Large'],
-      soda: ['16oz', '22oz'],
-      tea: ['Medium', 'Large'],
-      pastries: ['Regular', 'Slice', 'Whole'],
-      food: ['Solo', 'w/ Rice']
-    };
-
-    const sizes = CATEGORY_SIZES[category] || ['Regular'];
+    const sizes = categorySizes(category);
     let pillsHtml = '';
     
     sizes.forEach(size => {
@@ -870,11 +874,12 @@
 
       // Update Variants
       addItemVariantsContainer.innerHTML = '';
+      const catSizes = categorySizes(cat);
       if (['coffee', 'soda', 'tea'].includes(cat)) {
-        addItemVariantsContainer.appendChild(createVariantRow('Medium', cat));
-        addItemVariantsContainer.appendChild(createVariantRow('Large', cat));
+        addItemVariantsContainer.appendChild(createVariantRow(catSizes[0] || 'Medium', cat));
+        addItemVariantsContainer.appendChild(createVariantRow(catSizes[1] || catSizes[0] || 'Large', cat));
       } else {
-        addItemVariantsContainer.appendChild(createVariantRow('Regular', cat));
+        addItemVariantsContainer.appendChild(createVariantRow(catSizes[0] || 'Regular', cat));
       }
 
       // Update Group Pills
@@ -915,9 +920,13 @@
   $('btnSaveNewItem').addEventListener('click', () => {
     const name = $('addItemName').value.trim();
     const image = $('addItemImage').value.trim();
+    const groupName = $('addItemGroup').value.trim();
+    const description = $('addItemDesc').value.trim();
 
     if (!name) return addItemError.textContent = 'Item name is required.';
     if (!image) return addItemError.textContent = 'Please upload a product image.';
+    if (!groupName) return addItemError.textContent = 'Group name is required.';
+    if (!description) return addItemError.textContent = 'Description is required.';
 
     const variantRows = addItemVariantsContainer.querySelectorAll('.variant-row');
     const variants = [];

@@ -246,7 +246,7 @@
     // button gives the money back instead of erasing the sale.
     const refundable = paid && !['voided', 'rejected'].includes(o.status);
     $('cxVoidBtn').textContent = paid ? 'Refund order' : 'Void order';
-    $('cxVoidBtn').disabled = refundable ? false : !(has && (o.status === 'accepted' || o.status === 'ready') && !paid);
+    $('cxVoidBtn').disabled = refundable ? false : !(has && ['new', 'accepted', 'ready'].includes(o.status) && !paid);
     $('cxPrintBtn').disabled = !has || !paid;
 
     // Once money is recorded, the payment fieldset is replaced by a read-only
