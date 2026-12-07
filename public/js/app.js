@@ -1847,7 +1847,9 @@ function attachDynamicEventListeners() {
 
     if (window.CSCartClear) window.CSCartClear();
 
-    const orderCode = data.orderCode || data.order_code || (data.order && data.order.code);
+    const orderCode = data.orderCode || data.order_code || data.code ||
+      (data.order && (data.order.code || data.order.id));
+    if (orderCode && window.CSTracking) window.CSTracking.remember(orderCode);
     if (orderCode) qrStatus.textContent += ' Reference: ' + orderCode;
   }
 

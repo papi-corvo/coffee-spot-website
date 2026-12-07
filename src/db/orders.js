@@ -127,6 +127,36 @@ function hydrate(rows) {
   });
 }
 
+/* ---------- customer tracker: status only, no names, no totals ---------- */
+const STAGE = {
+  pending: 'received', new: 'received', accepted: 'preparing',
+  ready: 'ready', done: 'completed', rejected: 'cancelled', voided: 'cancelled',
+};
+
+function trackOrder(code) {
+  const o = db.prepare('SELECT id, code, status, order_type, created_at, updated_at FROM orders WHERE code = ?').get(normCode(code));
+  if (!o) throw new AppError('Order not found.', 404);
+
+  const timeline = db.prepare('SELECT to_status, created_at FROM status_history WHERE order_id = ? ORDER BY id').all(o.id)
+    .map((h) => ({ stage: STAGE[h.to_status] || 'received', at: h.created_at }))
+    .filter((h, i, all) => all.findIndex((x) => x.stage === h.stage) === i);   // the first time each stage happened
+
+  const refund = db.prepare('SELECT amount_centavos, created_at FROM refunds WHERE order_id = ?').get(o.id);
+
+  return {
+    code: o.code,
+    status: o.status,
+    stage: STAGE[o.status] || 'received',
+    type: TYPE_LABEL[o.order_type],
+    placedAt: o.created_at,
+    updatedAt: o.updated_at,
+    timeline,
+    // Amount only, and even when the refund is hidden from the admin ledger:
+    // the customer was told at the counter, so the card must keep saying it.
+    refund: refund ? { amount: refund.amount_centavos / 100, at: refund.created_at } : null,
+  };
+}
+
 const getOrder = (code) => hydrate([rowByCode(code)])[0];
 const findOrder = (code) => { try { return getOrder(code); } catch (e) { if (e.status === 404) return null; throw e; } };
 
@@ -473,6 +503,6 @@ function refundOrder(code, { staffId = null, reason = null } = {}) {
   })();
 }
 
-module.exports = { createOrder, getOrder, findOrder, listOrders, replaceItems, setNote, setStatus, quoteTotals,
+module.exports = { createOrder, getOrder, findOrder, listOrders, replaceItems, setNote, setStatus, quoteTotals, trackOrder,
                    payOrder, completeOrder, refundOrder, discountAmount, nextPaymentRef, addProviderRef,
                    STATUSES, EDITABLE, TRANSITIONS, MAX_QTY };
