@@ -60,6 +60,14 @@
       }
       return await res.json();
     },
+    deleteMenuItem: async (slug) => {
+      const res = await fetch(`/api/admin/menu/${slug}`, { method: 'DELETE' });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || 'Failed to remove menu item');
+      }
+      return await res.json();
+    },
   };
 
   let toastTimer;
@@ -237,13 +245,14 @@
   const NAME_RULE = /^\p{L}[\p{L}\p{M} .'-]{1,59}$/u;
   const EMAIL_RULE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   // Size labels mirror src/routes/admin.js: letters, digits, space, - . ' / + , at least one letter.
-  const SIZE_RULE = /^(?=.*\p{L})[\p{L}\p{N}\p{M} .'\/+-]{1,20}$/u;
-  const SIZE_CHARS = /[^\p{L}\p{N}\p{M} .'\/+-]/gu;
+  const SIZE_CHARS = /[^A-Za-z0-9 \-.'\/+()]/g;
+  const SIZE_STRIP = /[^A-Za-z0-9 \-.'\/+()]/g;
+  const SIZE_RULE  = /^(?=.*[A-Za-z])[A-Za-z0-9 \-.'\/+()]{1,20}$/;
   // Item name and description: letters and spaces only — the server enforces exactly this.
   const ITEM_NAME_RULE = /^\p{L}[\p{L}\p{M} ]{0,58}\p{L}$/u;
   const ITEM_DESC_RULE = /^\p{L}[\p{L}\p{M} ]{0,198}\p{L}$/u;
   // Group names keep . ' - because existing groups use them ("Milk-Based Frappe").
-  const GROUP_NAME_RULE = /^\p{L}[\p{L}\p{M} .'-]{1,59}$/u;
+  const GROUP_NAME_RULE = /^\p{L}[\p{L}\p{M} -]{0,59}$/u;
   let editingId = null;
   let editingRole = null;
 
@@ -417,10 +426,10 @@
     });
     tabsHtml += '</div>';
 
-    let tableHtml = '<thead><tr><th>Item</th><th>Category</th><th class="ad-num">Price</th><th class="ad-num">Available</th></tr></thead><tbody>';
+    let tableHtml = '<thead><tr><th>Item</th><th>Category</th><th class="ad-num">Price</th><th class="ad-num">Available</th><th class="ad-num"></th></tr></thead><tbody>';
 
     if (filtered.length === 0) {
-      tableHtml += '<tr><td colspan="4" class="ad-empty">No items match.</td></tr>';
+      tableHtml += '<tr><td colspan="5" class="ad-empty">No items match.</td></tr>';
     } else {
       filtered.forEach((m) => {
         const catLabel = categoryData[m.category] ? categoryData[m.category].label : m.category;
@@ -432,6 +441,7 @@
             <button type="button" class="ad-btn ad-btn--primary ad-sm" data-edit-variant="${esc(m.slug)}" style="padding: 0.4rem 0.6rem; font-size: 0.75rem; white-space: nowrap;">Sizes</button>
           </td>
           <td class="ad-num"><label class="ad-switch"><input type="checkbox" data-active="${esc(m.slug)}" ${m.active ? 'checked' : ''}><span></span></label></td>
+          <td class="ad-num"><button type="button" class="ad-btn ad-sm" data-remove="${esc(m.slug)}" title="Remove ${esc(m.name)} from the menu" aria-label="Remove ${esc(m.name)} from the menu" style="padding: 0.25rem 0.6rem; color: var(--danger); border-color: var(--border); font-weight: 700;">✕</button></td>
         </tr>`;
       });
     }
@@ -496,6 +506,48 @@
         };
         $('menuConfirmCancel').onclick = () => { $('menuConfirmDialog').close(); renderMenu(); };
       }
+    });
+
+    // Remove (soft delete): the row leaves the list, the record stays for receipts.
+    $('adMenu').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-remove]');
+      if (!btn) return;
+      const slug = btn.dataset.remove;
+      const item = menu.find((m) => m.slug === slug);
+      if (!item) return;
+
+      const dialog = $('menuConfirmDialog');
+      // This dialog is shared with price / availability / add, so put the labels
+      // back when it closes (Esc included) — otherwise the next confirm is mislabelled.
+      if (!dialog.dataset.resetWired) {
+        dialog.dataset.resetWired = '1';
+        dialog.addEventListener('close', () => {
+          dialog.querySelector('.confirm-title').textContent = 'Confirm Change';
+          $('menuConfirmOk').textContent = 'Yes, save changes';
+        });
+      }
+
+      dialog.querySelector('.confirm-icon').style.background = 'var(--caramel-light)';
+      dialog.querySelector('.confirm-icon').style.color = '#a6371d';
+      dialog.querySelector('.confirm-title').textContent = 'Remove item';
+      $('menuConfirmOk').textContent = 'Yes, remove it';
+      $('menuConfirmMessage').innerHTML = `Remove <strong>${esc(item.name)}</strong> from the menu? Past orders and receipts stay as they are. If you only want it hidden for today, use the Available switch instead.`;
+      dialog.showModal();
+
+      $('menuConfirmOk').onclick = async () => {
+        dialog.close();
+        btn.disabled = true;
+        try {
+          await api.deleteMenuItem(slug);
+          toast(`"${item.name}" removed from the menu`);
+          menu = await api.menu();
+          renderMenu();
+        } catch (err) {
+          btn.disabled = false;
+          toast(err.message || 'Could not remove that item');
+        }
+      };
+      $('menuConfirmCancel').onclick = () => dialog.close();
     });
   }
 
@@ -766,10 +818,11 @@
       },
       addItemGroup: {
         rule: GROUP_NAME_RULE,
-        strip: /[^\p{L}\p{M} .'-]/gu,
+        // Letters, spaces and hyphens only — no combining marks left behind, no . or '
+        strip: /[^\p{L} -]/gu,
         max: 60,
         empty: 'Group name is required.',
-        bad: "Letters, spaces and . ' - only, starting with a letter.",
+        bad: 'Letters, spaces and - only, starting with a letter.',
       },
       addItemDesc: {
         rule: ITEM_DESC_RULE,
@@ -810,14 +863,13 @@
 
       // "Other" size: strip banned characters as they are typed, warn on the same line.
       if (input.classList.contains('custom-size-input')) {
-        const clean = input.value.replace(SIZE_STRIP, '').slice(0, 20);
+        const clean = input.value.replace(/[^A-Za-z ]/g, '').replace(/ {2,}/g, ' ').slice(0, 20);
         if (clean !== input.value) input.value = clean;
         input.closest('.variant-row').querySelector('[data-variant-label]').value = clean;
-        const bad = clean !== '' && !SIZE_RULE.test(clean);
+        const core = clean.trim();
+        const bad = core !== '' && !/^[A-Za-z]+(?: [A-Za-z]+)*$/.test(core);
         input.classList.toggle('is-invalid', bad);
-        errLine.textContent = bad
-          ? 'Sizes can use letters, numbers and - . \' / + (up to 20 characters).'
-          : '';
+        errLine.textContent = bad ? 'A custom size can only be letters (up to 20 characters).' : '';
         return;
       }
 
@@ -908,7 +960,8 @@
     });
 
     customInput.addEventListener('input', (e) => {
-      const clean = e.target.value.replace(SIZE_CHARS, '').slice(0, 20);
+      // A typed "Other" size is letters and single spaces only.
+      const clean = e.target.value.replace(/[^A-Za-z ]/g, '').replace(/ {2,}/g, ' ').replace(/^ +/, '').slice(0, 20);
       if (clean !== e.target.value) e.target.value = clean;
       hiddenInput.value = clean;
     });
@@ -1046,6 +1099,9 @@
       const price = Number(priceRaw);
 
       if (!label) return addItemError.textContent = 'All sizes must have a name.';
+      if (row.querySelector('.custom-size-input').style.display !== 'none' && !/^[A-Za-z]+(?: [A-Za-z]+)*$/.test(label)) {
+        return addItemError.textContent = 'A custom size can only be letters, up to 20 characters.';
+      }
       if (!SIZE_RULE.test(label)) {
         return addItemError.textContent = `"${label}" isn't a valid size. Use letters or numbers, up to 20 characters.`;
       }
