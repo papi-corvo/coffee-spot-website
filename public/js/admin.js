@@ -236,6 +236,14 @@
 
   const NAME_RULE = /^\p{L}[\p{L}\p{M} .'-]{1,59}$/u;
   const EMAIL_RULE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  // Size labels mirror src/routes/admin.js: letters, digits, space, - . ' / + , at least one letter.
+  const SIZE_RULE = /^(?=.*\p{L})[\p{L}\p{N}\p{M} .'\/+-]{1,20}$/u;
+  const SIZE_CHARS = /[^\p{L}\p{N}\p{M} .'\/+-]/gu;
+  // Item name and description: letters and spaces only — the server enforces exactly this.
+  const ITEM_NAME_RULE = /^\p{L}[\p{L}\p{M} ]{0,58}\p{L}$/u;
+  const ITEM_DESC_RULE = /^\p{L}[\p{L}\p{M} ]{0,198}\p{L}$/u;
+  // Group names keep . ' - because existing groups use them ("Milk-Based Frappe").
+  const GROUP_NAME_RULE = /^\p{L}[\p{L}\p{M} .'-]{1,59}$/u;
   let editingId = null;
   let editingRole = null;
 
@@ -731,6 +739,101 @@
   const addItemError = $('addItemError');
   const addItemVariantsContainer = $('addItemVariantsContainer');
 
+  // Reset the form whenever the dialog closes. Registered once, not once per open.
+  addItemDialog.addEventListener('close', () => {
+    $('addItemForm').reset();
+    addItemError.textContent = '';
+    resetImageUploader();
+  });
+
+  // =========================================
+  // LIVE FEEDBACK — Add Item dialog
+  // The rules the Save button enforces, shown while typing instead of after.
+  // Wrapped in its own scope so nothing here can collide with names above.
+  // =========================================
+  (() => {
+    const errLine = $('addItemError');
+    const SIZE_RULE = /^(?=.*\p{L})[\p{L}\p{N}\p{M} .'\/+-]{1,20}$/u;
+    const SIZE_STRIP = /[^\p{L}\p{N}\p{M} .'\/+-]/gu;
+
+    const FIELDS = {
+      addItemName: {
+        rule: ITEM_NAME_RULE,
+        strip: /[^\p{L}\p{M} ]/gu,
+        max: 60,
+        empty: 'Item name is required.',
+        bad: 'Letters only — spaces between words, at least 2 letters.',
+      },
+      addItemGroup: {
+        rule: GROUP_NAME_RULE,
+        strip: /[^\p{L}\p{M} .'-]/gu,
+        max: 60,
+        empty: 'Group name is required.',
+        bad: "Letters, spaces and . ' - only, starting with a letter.",
+      },
+      addItemDesc: {
+        rule: ITEM_DESC_RULE,
+        strip: /[^\p{L}\p{M} ]/gu,
+        max: 200,
+        empty: 'Description is required.',
+        bad: 'Letters only — spaces between words, at least 2 letters.',
+      },
+    };
+
+    // One hint line per field, created once, sitting right under its input.
+    function hintFor(input) {
+      let el = input.nextElementSibling;
+      if (!el || !el.classList.contains('ad-field-hint')) {
+        el = document.createElement('small');
+        el.className = 'ad-field-hint';
+        input.insertAdjacentElement('afterend', el);
+      }
+      return el;
+    }
+
+    function paint(input, touched) {
+      const spec = FIELDS[input.id];
+      const hint = hintFor(input);
+      const value = input.value.replace(/\s+/g, ' ').trim();
+      const bad = value !== '' && !spec.rule.test(value);
+      const empty = value === '' && touched;
+
+      input.classList.toggle('is-invalid', bad);
+      hint.classList.toggle('is-bad', bad || empty);
+      hint.classList.toggle('is-count', !bad && !empty);
+      hint.textContent = bad ? spec.bad : empty ? spec.empty : `${value.length}/${spec.max}`;
+    }
+
+    document.addEventListener('input', (e) => {
+      const input = e.target.closest('#addItemName, #addItemGroup, #addItemDesc, .custom-size-input');
+      if (!input) return;
+
+      // "Other" size: strip banned characters as they are typed, warn on the same line.
+      if (input.classList.contains('custom-size-input')) {
+        const clean = input.value.replace(SIZE_STRIP, '').slice(0, 20);
+        if (clean !== input.value) input.value = clean;
+        input.closest('.variant-row').querySelector('[data-variant-label]').value = clean;
+        const bad = clean !== '' && !SIZE_RULE.test(clean);
+        input.classList.toggle('is-invalid', bad);
+        errLine.textContent = bad
+          ? 'Sizes can use letters, numbers and - . \' / + (up to 20 characters).'
+          : '';
+        return;
+      }
+
+      // Name / group / description: drop banned characters without losing the caret.
+      const spec = FIELDS[input.id];
+      const before = input.value;
+      const clean = before.replace(spec.strip, '').replace(/ {2,}/g, ' ').replace(/^ +/, '');
+      if (clean !== before) {
+        const caret = Math.max(input.selectionStart - (before.length - clean.length), 0);
+        input.value = clean;
+        input.setSelectionRange(caret, caret);
+      }
+      paint(input, true);
+    });
+  })();
+
   const uploadZone = $('uploadZone');
   const fileInput = $('addItemImageUpload');
   const uploadPreview = $('uploadPreview');
@@ -775,7 +878,7 @@
           ${pillsHtml}
         </div>
         <input type="hidden" data-variant-label value="${label}" required>
-        <input type="text" class="ad-input custom-size-input" value="${isCustom ? label : ''}" placeholder="Type size..." style="display: ${isCustom ? 'block' : 'none'}; flex: 1;">
+        <input type="text" class="ad-input custom-size-input" maxlength="20" value="${isCustom ? esc(label) : ''}" placeholder="Type size..." style="display: ${isCustom ? 'block' : 'none'}; flex: 1;">
       </div>
       <input class="ad-input ad-price" type="text" inputmode="decimal" placeholder="Price" data-variant-price required style="width: 100px;">
       <button type="button" class="ad-btn ad-sm" style="padding: 0 0.6rem; color: var(--danger); border-color: var(--border); font-weight: bold; font-size: 1.1rem;" onclick="this.parentElement.remove()">×</button>
@@ -805,7 +908,9 @@
     });
 
     customInput.addEventListener('input', (e) => {
-      hiddenInput.value = e.target.value;
+      const clean = e.target.value.replace(SIZE_CHARS, '').slice(0, 20);
+      if (clean !== e.target.value) e.target.value = clean;
+      hiddenInput.value = clean;
     });
 
     return row;
@@ -851,12 +956,6 @@
     addItemVariantsContainer.innerHTML = '';
     addItemVariantsContainer.appendChild(createVariantRow('Medium', 'coffee'));
     addItemVariantsContainer.appendChild(createVariantRow('Large', 'coffee'));
-
-    addItemDialog.addEventListener('close', () => {
-      $('addItemForm').reset();
-      addItemError.textContent = '';
-      resetImageUploader();
-    });
 
     addItemDialog.showModal();
     $('addItemName').focus();
@@ -928,15 +1027,28 @@
     if (!groupName) return addItemError.textContent = 'Group name is required.';
     if (!description) return addItemError.textContent = 'Description is required.';
 
+    if (!ITEM_NAME_RULE.test(name)) {
+      return addItemError.textContent = 'Item name: letters and spaces only, 2 to 60 characters.';
+    }
+    if (!GROUP_NAME_RULE.test(groupName)) {
+      return addItemError.textContent = "Group name: letters, spaces and . ' - only, 2 to 60 characters.";
+    }
+    if (!ITEM_DESC_RULE.test(description)) {
+      return addItemError.textContent = 'Description: letters and spaces only, 2 to 200 characters.';
+    }
+
     const variantRows = addItemVariantsContainer.querySelectorAll('.variant-row');
     const variants = [];
     
     for (const row of variantRows) {
-      const label = row.querySelector('[data-variant-label]').value.trim();
+      const label = row.querySelector('[data-variant-label]').value.replace(/\s+/g, ' ').trim();
       const priceRaw = row.querySelector('[data-variant-price]').value.replace(/,/g, '');
       const price = Number(priceRaw);
 
       if (!label) return addItemError.textContent = 'All sizes must have a name.';
+      if (!SIZE_RULE.test(label)) {
+        return addItemError.textContent = `"${label}" isn't a valid size. Use letters or numbers, up to 20 characters.`;
+      }
       if (!Number.isFinite(price) || price <= 0 || price > MAX_PRICE) {
         return addItemError.textContent = `Prices must be between 0.01 and ₱${MAX_PRICE.toLocaleString('en-PH')}.`;
       }

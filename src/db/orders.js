@@ -296,6 +296,11 @@ function completeOrder(code, { staffId = null } = {}) {
 function quoteTotals(code, discountType = 'regular') {
   if (!['regular', 'pwd', 'senior'].includes(discountType)) throw new AppError('Discount must be regular, PWD or senior.');
   const o = rowByCode(code);
+  // Team decision: a delivery order never carries the PWD / senior discount.
+  // This is the one function every payment path quotes through, so the rule
+  // holds for the cashier, the API and the online checkout alike.
+  if (discountType !== 'regular' && o.order_type === 'delivery')
+    throw new AppError('PWD and senior discounts are not available on delivery orders.');
   const sub = db.prepare('SELECT COALESCE(SUM(unit_price_centavos * quantity), 0) AS s FROM order_items WHERE order_id = ?').get(o.id).s;
   const rateBps = discountType === 'regular' ? 0 : settings.getInt(`discount_${discountType}_bps`, 0);
   const disc = discountAmount(sub, rateBps);

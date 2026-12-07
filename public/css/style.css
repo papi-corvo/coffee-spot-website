@@ -3977,8 +3977,9 @@ body.order-setup-active { overflow: hidden; }
 .lg-eye:focus-visible { color: var(--caramel); }
 .lg-eye:focus-visible { outline: 2px solid rgba(227, 90, 31, .35); outline-offset: 1px; }
 .lg-eye svg { display: block; }
-.lg-eye-off { display: none; }
-.lg-eye[aria-pressed="true"] .lg-eye-off { display: inline; }
+/* Hidden secret: slashed eye ("click to show"). Visible secret: plain eye. */
+.lg-eye-off { display: inline; }
+.lg-eye[aria-pressed="true"] .lg-eye-off { display: none; }
 
 /* ---------- role pill on the staff card (same look as .lg-admin-badge) ---------- */
 .lg-role-badge {
@@ -4311,6 +4312,9 @@ body.order-setup-active { overflow: hidden; }
   color: var(--espresso);
 }
 .cx-choice:has(input:focus-visible) { outline: 2px solid var(--caramel); outline-offset: 2px; }
+.cx-choice:has(input:focus-visible) { outline: 2px solid var(--caramel); outline-offset: 2px; }
+/* A locked choice reads as dead: same idea as a disabled button. */
+.cx-choice:has(input:disabled) { opacity: .42; cursor: not-allowed; }
 
 .cx-quick { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .6rem; }
 .cx-quick button {

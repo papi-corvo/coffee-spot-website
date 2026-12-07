@@ -167,7 +167,7 @@
       
       <div class="ad-field">
         <span>Item Name <span class="ad-required">*</span></span>
-        <input class="ad-input" id="addItemName" autocomplete="off" required placeholder="e.g. Iced Caramel Latte">
+        <input class="ad-input" id="addItemName" autocomplete="off" required maxlength="60" placeholder="e.g. Iced Caramel Latte">
       </div>
       
       <div class="ad-field">
@@ -198,13 +198,13 @@
 
       <div class="ad-field">
         <span>Group Name <span class="ad-required">*</span></span>
-        <input class="ad-input" id="addItemGroup" placeholder="Select a group below or type a new one..." autocomplete="off" required>
+        <input class="ad-input" id="addItemGroup" placeholder="Select a group below or type a new one..." autocomplete="off" required maxlength="60">
         <div class="cat-pills" id="groupPillsContainer" style="margin-top: 8px;"></div>
       </div>
 
       <div class="ad-field">
         <span>Description <span class="ad-required">*</span></span>
-        <textarea class="ad-input" id="addItemDesc" rows="2" placeholder="Freshly prepared for you..." required></textarea>
+        <textarea class="ad-input" id="addItemDesc" rows="2" maxlength="200" placeholder="Freshly prepared for you..." required></textarea>
       </div>
 
       <div class="ad-field" style="margin-top: 1rem;">

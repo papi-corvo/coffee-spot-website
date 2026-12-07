@@ -32,16 +32,10 @@
 
       // Admins have their own pages and never handle orders.
       if (staff && staff.role === 'admin') {
-        window.location.href = '/admin.html';
+        window.location.href = '/admin';
         return;
       }
       const name = staff && staff.name ? staff.name : 'Staff';
-
-           // Admins have their own pages and never handle orders.
-      if (staff && staff.role === 'admin') {
-        window.location.href = '/admin.html';
-        return;
-      }
       $('cxCashierName').textContent = name;
       window.COFFEE_SPOT_CASHIER = name; // receipt.js reads this
     } catch (err) {
@@ -268,10 +262,24 @@
       $('cxPaidProviderRow').hidden = true;
     }
 
-    // A settled order is read-only: discount, payment and cash come from the record.
+        // A settled order is read-only: discount, payment and cash come from the record.
     const locked = has && (o.status === 'done' || paid);
     document.querySelectorAll('input[name="cxDiscount"], input[name="cxPayment"], #cxDiscountId, #cxDiscountName, #cxCashIn, #cxRefNo')
       .forEach((el) => { el.disabled = locked; });
+
+    // Team decision: the PWD / senior discount is for pickup orders only.
+    // A paid order is already locked above; a delivery is locked for discounts
+    // whether it is paid (online) or waiting for cash at the counter.
+    const noDiscount = has && /^delivery$/i.test(o.type || '');
+    if (noDiscount && !locked) {
+      const reg = document.querySelector('input[name="cxDiscount"][value="regular"]');
+      if (reg && !reg.checked) reg.checked = true;    // recalc() at the end of renderOrder repaints the totals
+    }
+    document.querySelectorAll('input[name="cxDiscount"]').forEach((el) => {
+      el.disabled = locked || (noDiscount && el.value !== 'regular');
+    });
+    const discLegend = document.querySelector('.cx-discount legend');
+    if (discLegend) discLegend.textContent = (noDiscount && !locked) ? 'Discount (pickup only)' : 'Discount';
 
     if (has) {
       $('cxOrderTitle').textContent = `Order ${o.id}`;

@@ -79,6 +79,10 @@ app.get('/cashier', verifyToken, (req, res) => {
   res.sendFile(path.join(__dirname, 'src', 'views', 'employeeView.html'));
 });
 
+
+// Old or autocompleted URLs land on the real pages instead of a bare "Cannot GET".
+app.get('/admin.html', (req, res) => res.redirect(301, '/admin'));
+app.get('/employeeView.html', (req, res) => res.redirect(301, '/cashier'));
 // Protect the Admin Dashboard HTML
 app.get('/admin', verifyAdmin, (req, res) => {
   res.set('Cache-Control', 'no-store');

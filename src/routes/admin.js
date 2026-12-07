@@ -542,17 +542,47 @@ router.post('/menu', (req, res) => {
   try {
     const { name, category, group_name, description, image, variants } = req.body;
 
-    // 1. Basic Validation
-    if (!name || !category || !Array.isArray(variants) || variants.length === 0) {
-      return res.status(400).json({ error: 'Name, category, and at least one variant are required.' });
+    // 1. Shape checks first: everything below assumes these exist.
+    if (!Array.isArray(variants) || variants.length === 0) {
+      return res.status(400).json({ error: 'Category and at least one size are required.' });
     }
-
     if (!['coffee', 'soda', 'tea', 'pastries', 'food'].includes(category)) {
       return res.status(400).json({ error: 'Invalid category.' });
     }
 
+    // 2. Text rules.
+    // Item name and description: letters and single spaces only.
+    const ITEM_NAME_RULE = /^\p{L}[\p{L}\p{M} ]{0,58}\p{L}$/u;
+    const ITEM_DESC_RULE = /^\p{L}[\p{L}\p{M} ]{0,198}\p{L}$/u;
+    // Group names keep . ' - because existing groups use them: "Milk-Based Frappe".
+    const GROUP_RULE = /^\p{L}[\p{L}\p{M} .'-]{1,59}$/u;
+
+    const cleanName  = String(name ?? '').replace(/\s+/g, ' ').trim();
+    const cleanDesc  = String(description ?? '').replace(/\s+/g, ' ').trim();
+    const cleanGroup = String(group_name ?? '').replace(/\s+/g, ' ').trim();
+
+    if (!ITEM_NAME_RULE.test(cleanName)) {
+      return res.status(400).json({ error: 'Item name: letters and spaces only, 2 to 60 characters.' });
+    }
+    if (!ITEM_DESC_RULE.test(cleanDesc)) {
+      return res.status(400).json({ error: 'Description: letters and spaces only, 2 to 200 characters.' });
+    }
+    if (!GROUP_RULE.test(cleanGroup)) {
+      return res.status(400).json({ error: "Group name: letters and spaces, 2 to 60 characters ( . ' - allowed )." });
+    }
+
+    // 3. Size labels: letters + digits + the punctuation real sizes need ("16oz", "w/ Rice").
+    const SIZE_RULE = /^(?=.*\p{L})[\p{L}\p{N}\p{M} .'\/+-]{1,20}$/u;
+    for (const v of variants) {
+      const label = String(v?.label ?? '').replace(/\s+/g, ' ').trim();
+      if (!SIZE_RULE.test(label)) {
+        return res.status(400).json({ error: `"${label || 'Size'}" isn't a valid size. Use letters or numbers, up to 20 characters.` });
+      }
+      v.label = label;
+    }
+
     // 2. Generate a safe, unique slug
-    let baseSlug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+    let baseSlug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
     let slug = baseSlug;
     let counter = 1;
     
@@ -575,7 +605,7 @@ router.post('/menu', (req, res) => {
 
     const createNewItem = db.transaction(() => {
       // Insert the main item
-      const info = insertItem.run(slug, name, category, group_name || null, description || null, image || null);
+      const info = insertItem.run(slug, cleanName, category, cleanGroup, cleanDesc, image || null);
       const itemId = info.lastInsertRowid;
 
       // Insert all the variants (sizes)

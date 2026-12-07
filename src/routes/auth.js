@@ -59,7 +59,7 @@ router.post('/login', async (req, res) => {
     if (locked) return tooMany(res, locked);
 
     // Find staff by employee code
-    const staff = db.prepare('SELECT * FROM staff WHERE employee_code = ? COLLATE NOCASE AND active = 1').get(String(employeeCode).trim());
+    const staff = db.prepare("SELECT * FROM staff WHERE employee_code = ? COLLATE NOCASE AND active = 1 AND role <> 'admin'").get(String(employeeCode).trim());
     if (!staff) {
       const state = bumpFailures(lockKey);   // same generic answer, and it still counts toward the lock
       if (state.lockedFor) return tooMany(res, state.lockedFor);
@@ -141,7 +141,7 @@ router.post('/admin-login', async (req, res) => {
     );
 
     // Set cookie
-    res.cookie('auth_token', token, {
+    res.cookie('admin_token', token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'strict',

@@ -1317,3 +1317,19 @@
   #empDialog[open],
   #empEmailField:not([hidden]) { animation: none; }
 }
+
+/* Live hints under the Add Item fields */
+.ad-field-hint {
+  display: block;
+  margin-top: 4px;
+  min-height: 1em;
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+}
+.ad-field-hint.is-count { text-align: right; }
+.ad-field-hint.is-bad { color: var(--danger); }
+.ad-input.is-invalid,
+.ad-input.is-invalid:focus {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px rgba(166, 55, 29, 0.12);
+}
