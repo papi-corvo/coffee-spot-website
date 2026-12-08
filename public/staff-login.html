@@ -26,12 +26,14 @@
 
       <form id="lgForm" novalidate>
         <label class="lg-field">Employee ID
-          <input id="lgCode" type="text" autocomplete="username" autocapitalize="characters" required>
+          <input id="lgCode" type="text" autocomplete="username" autocapitalize="characters"
+                 maxlength="20" spellcheck="false" data-code required>
         </label>
 
         <label class="lg-field">PIN
           <span class="lg-pw">
-            <input id="lgPin" type="password" inputmode="numeric" autocomplete="current-password" data-digits required>
+            <input id="lgPin" type="password" inputmode="numeric" autocomplete="current-password"
+                   maxlength="8" minlength="4" data-digits required>
             <button type="button" class="lg-eye" data-eye="lgPin" aria-label="Show PIN" aria-pressed="false">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
                 <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12Z"></path>

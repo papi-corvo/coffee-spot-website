@@ -9,6 +9,18 @@
   const btn = document.getElementById('adSubmit');
   const pass = document.getElementById('adPassword');
   const wait = document.getElementById('adWait'); // optional
+  const emailInput = document.getElementById('adEmail');
+
+  /* ---------- INPUT SHAPE ---------- */
+  const EMAIL_RULE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  const PASSWORD_MIN = 8;
+  const PASSWORD_MAX = 72;   // bcrypt only reads the first 72 bytes, so anything past that is ignored anyway
+
+  // An email address never contains a space: drop them as they are typed or pasted.
+  emailInput.addEventListener('input', () => {
+    const next = emailInput.value.replace(/\s+/g, '').slice(0, 254);
+    if (next !== emailInput.value) emailInput.value = next;
+  });
 
   const IDLE_LABEL = 'Sign in to Dashboard';
   let waitTimer = null;
@@ -52,12 +64,31 @@
     if (btn.disabled) return; // Enter key while locked
     err.hidden = true;
 
-    const email = document.getElementById('adEmail').value.trim();
+    const email = emailInput.value.trim().toLowerCase();
     const password = pass.value;
 
-    if (!email || !password) {
-      err.textContent = 'Please enter your email and password.';
+    if (!email) {
+      err.textContent = 'Enter your email address.';
       err.hidden = false;
+      emailInput.focus();
+      return;
+    }
+    if (!EMAIL_RULE.test(email)) {
+      err.textContent = 'That does not look like an email address (e.g. owner@coffeespot.com).';
+      err.hidden = false;
+      emailInput.focus();
+      return;
+    }
+    if (!password) {
+      err.textContent = 'Enter your password.';
+      err.hidden = false;
+      pass.focus();
+      return;
+    }
+    if (password.length < PASSWORD_MIN || password.length > PASSWORD_MAX) {
+      err.textContent = `Password must be ${PASSWORD_MIN} to ${PASSWORD_MAX} characters.`;
+      err.hidden = false;
+      pass.focus();
       return;
     }
 
@@ -95,4 +126,34 @@
       resetButton();
     }
   });
+})();
+
+/* ---------- input filter: email = letters, digits, @ and . only ----------
+   password = letters, digits and _ only, no spaces.
+   Everything else is removed the moment it is typed or pasted. */
+(() => {
+  'use strict';
+
+  const EMAIL_BAD = /[^A-Za-z0-9@.]/g;
+  const PASS_BAD  = /[^A-Za-z0-9_]/g;
+
+  const email = document.getElementById('adEmail');
+  const pass  = document.getElementById('adPassword');
+  if (!email || !pass) return;
+
+  function scrub(el, bad) {
+    const before = el.value;
+    const after  = before.replace(bad, '');
+    if (after === before) return;
+
+    // put the caret back where the person was typing
+    const at = el.selectionStart ?? after.length;
+    const lost = before.slice(0, at).length - before.slice(0, at).replace(bad, '').length;
+    el.value = after;
+    const pos = Math.max(0, at - lost);
+    try { el.setSelectionRange(pos, pos); } catch { /* not supported, ignore */ }
+  }
+
+  email.addEventListener('input', () => scrub(email, EMAIL_BAD));
+  pass.addEventListener('input', () => scrub(pass, PASS_BAD));
 })();

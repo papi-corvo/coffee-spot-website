@@ -8,6 +8,14 @@ const { verifyToken } = require('../middleware/authMiddleware');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 
+// ---------- login input rules (mirror of the two login pages) ----------
+const EMAIL_RULE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const CODE_RULE = /^[A-Za-z0-9][A-Za-z0-9-]{1,19}$/;
+const PIN_RULE = /^\d{4,8}$/;
+const PASSWORD_MAX = 72;   // bcrypt reads only the first 72 bytes
+
+const asText = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+
 // ---------- wrong-PIN lockout (SQLite, so it survives a restart) ----------
 const LOCK_AFTER = 5;                  // wrong tries before the lock
 const LOCK_MS = 15 * 60 * 1000;        // 15 minutes
@@ -47,10 +55,17 @@ function tooMany(res, seconds) {
 
 router.post('/login', async (req, res) => {
   try {
-    const { employeeCode, pin } = req.body;
+    const employeeCode = asText(req.body && req.body.employeeCode, 20);
+    const pin = typeof (req.body && req.body.pin) === 'string' ? req.body.pin.trim() : '';
 
     if (!employeeCode || !pin) {
       return res.status(400).json({ error: 'Employee ID and PIN are required.' });
+    }
+    if (!CODE_RULE.test(employeeCode)) {
+      return res.status(400).json({ error: 'Employee ID: letters, numbers and dashes only.' });
+    }
+    if (!PIN_RULE.test(pin)) {
+      return res.status(400).json({ error: 'PIN must be 4 to 8 numbers.' });
     }
 
     // per-account lockout: keyed on the employee code, not the IP
@@ -105,10 +120,17 @@ router.post('/login', async (req, res) => {
 // POST: Admin Login (Email + Password)
 router.post('/admin-login', async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const email = asText(req.body && req.body.email, 254).toLowerCase();
+    const password = typeof (req.body && req.body.password) === 'string' ? req.body.password : '';
 
     if (!email || !password) {
       return res.status(400).json({ error: 'Email and password are required.' });
+    }
+    if (!EMAIL_RULE.test(email)) {
+      return res.status(400).json({ error: 'Enter a valid email address.' });
+    }
+    if (password.length > PASSWORD_MAX) {
+      return res.status(400).json({ error: 'Password is too long.' });
     }
 
     // per-account lockout: keyed on the email, not the IP

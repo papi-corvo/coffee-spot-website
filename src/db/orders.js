@@ -5,8 +5,10 @@ const { resolveLine } = require('./menu');
 const settings = require('./settings');
 
 const MAX_QTY = 20, MAX_LINES = 50, MAX_CASH_CENTAVOS = 100000000;  // 1 million pesos
-const NAME_RULE = /^\p{L}[\p{L}\p{M} .'-]{1,59}$/u;
+const NAME_RULE = /^\p{L}[\p{L} ]{1,59}$/u;   // receiver name: letters and single spaces, 2 to 60
 const PHONE_RULE = /^09\d{9}$/;
+const DELIV_NAME_RULE   = /^\p{L}[\p{L} ]{1,79}$/u;
+const DELIV_STREET_RULE = /^[\p{L}\p{N}][\p{L}\p{N} .,#/-]*$/u;
 const TYPES = { pickup: 'pickup', 'pick-up': 'pickup', 'pick up': 'pickup', delivery: 'delivery' };
 const TYPE_LABEL = { pickup: 'Pick-up', delivery: 'Delivery' };
 const PAY = ['cash', 'gcash', 'maya'];
@@ -171,7 +173,7 @@ function listOrders({ status, limit = 500 } = {}) {
 
 /* ---------- writing ---------- */
 function validateHeader(input = {}) {
-  const receiverName = clean(input.receiverName, 60);
+    const receiverName = clean(input.receiverName, 60).replace(/\s+/g, ' ').trim();
   if (!NAME_RULE.test(receiverName)) throw new AppError('Please enter a valid name for the order.');
   const type = TYPES[clean(input.type, 20).toLowerCase()];
   if (!type) throw new AppError('Order type must be pick-up or delivery.');
@@ -185,6 +187,8 @@ function validateHeader(input = {}) {
                 barangay: clean(a.barangay, 80), city: clean(a.city, 80), notes: clean(a.notes, 300) };
     for (const [k, label] of [['fullName', 'full name'], ['street', 'street'], ['barangay', 'barangay'], ['city', 'city']])
       if (!address[k]) throw new AppError(`Delivery ${label} is required.`);
+    if (!DELIV_NAME_RULE.test(address.fullName)) throw new AppError('Full name can only contain letters and spaces.');
+    if (!DELIV_STREET_RULE.test(address.street)) throw new AppError('House, unit, or street can only contain letters, numbers, spaces, and , . # / - .');
     if (address.phone && !PHONE_RULE.test(address.phone)) throw new AppError('Phone number must be 11 digits starting with 09.');
     phone = phone || address.phone;
   }

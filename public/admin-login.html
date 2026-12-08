@@ -30,12 +30,12 @@
     <form id="adminLoginForm" novalidate>
       
       <label class="lg-field">Email Address
-        <input id="adEmail" type="email" autocomplete="email" placeholder="owner@coffeespot.com" required>
+      <input id="adEmail" type="email" autocomplete="email" placeholder="owner@coffeespot.com" inputmode="email" autocapitalize="none" spellcheck="false" maxlength="254" required>
       </label>
 
       <label class="lg-field">Password
         <span class="lg-pw">
-          <input id="adPassword" type="password" autocomplete="current-password" placeholder="••••••••" required>
+          <input id="adPassword" type="password" autocomplete="current-password" placeholder="••••••••" autocapitalize="none" spellcheck="false" maxlength="72" required>
           <button type="button" class="lg-eye" data-eye="adPassword" aria-label="Show password" aria-pressed="false">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
               <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12Z"></path>

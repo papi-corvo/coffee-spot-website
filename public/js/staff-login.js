@@ -3,7 +3,24 @@
   const lgErr = document.getElementById('lgError');
   const lgOk = document.getElementById('lgSuccess');
   const lgBtn = document.getElementById('lgSubmit');
-  const lgWait = document.getElementById('lgWait');
+    const lgWait = document.getElementById('lgWait');
+
+  /* ---------- INPUT SHAPE ---------- */
+  // Employee ID: a letter or number first, then letters, numbers and dashes.
+  // PIN: 4 to 8 digits. Anything else never reaches the login call.
+  const CODE_RULE = /^[A-Za-z0-9][A-Za-z0-9-]{1,19}$/;
+  const PIN_RULE = /^\d{4,8}$/;
+  const codeInput = document.getElementById('lgCode');
+  const pinInput = document.getElementById('lgPin');
+
+  codeInput.addEventListener('input', () => {
+    const next = codeInput.value.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 20);
+    if (next !== codeInput.value) codeInput.value = next;
+  });
+  pinInput.addEventListener('input', () => {
+    const next = pinInput.value.replace(/\D+/g, '').slice(0, 8);
+    if (next !== pinInput.value) pinInput.value = next;
+  });
 
   /* ---------- LOCKOUT LABELS ---------- */
   let waitTimer = null;
@@ -48,11 +65,25 @@
     lgErr.hidden = true;
     lgOk.hidden = true;
 
-    const employeeCode = document.getElementById('lgCode').value.trim();
-    const pin = document.getElementById('lgPin').value;
-    if (!employeeCode || !pin) {
-      lgErr.textContent = 'Enter your employee ID and PIN.';
+    const employeeCode = codeInput.value.trim().toUpperCase();
+    const pin = pinInput.value;
+
+    if (!employeeCode) {
+      lgErr.textContent = 'Enter your employee ID.';
       lgErr.hidden = false;
+      codeInput.focus();
+      return;
+    }
+    if (!CODE_RULE.test(employeeCode)) {
+      lgErr.textContent = 'Employee ID: letters, numbers and dashes only (e.g. EMP-001).';
+      lgErr.hidden = false;
+      codeInput.focus();
+      return;
+    }
+    if (!PIN_RULE.test(pin)) {
+      lgErr.textContent = 'PIN must be 4 to 8 numbers.';
+      lgErr.hidden = false;
+      pinInput.focus();
       return;
     }
 

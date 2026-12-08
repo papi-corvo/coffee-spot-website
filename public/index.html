@@ -34,10 +34,11 @@
         </label>
         <input type="text" id="orderReceiverName" name="receiverName"
                placeholder="Name of the person receiving the order"
-               autocomplete="name" maxlength="60" required
+               autocomplete="name" inputmode="text" autocapitalize="words" spellcheck="false"
+               maxlength="60" required
                aria-describedby="orderReceiverHelp">
         <small class="field-help" id="orderReceiverHelp">
-          We'll call this name when your order is ready or arrives.
+          Letters and spaces only, 2 to 60 characters.
         </small>
       </div>
 
@@ -96,7 +97,7 @@
         <div class="address-grid">
           <div class="address-field">
             <label for="addressFullName">Full Name <span class="field-required">*</span></label>
-            <input type="text" id="addressFullName" name="fullName" placeholder="Juan Dela Cruz" autocomplete="name" required>
+            <input type="text" id="addressFullName" name="fullName" placeholder="Juan Dela Cruz" autocomplete="name" autocapitalize="words" spellcheck="false" maxlength="80" required>
           </div>
 
           <div class="address-field">
@@ -106,7 +107,7 @@
 
           <div class="address-field full">
             <label for="addressStreet">House / Unit / Street <span class="field-required">*</span></label>
-            <input type="text" id="addressStreet" name="street" placeholder="House 12, Main Street" autocomplete="street-address" required>
+            <input type="text" id="addressStreet" name="street" placeholder="House 12, Main Street" autocomplete="street-address" autocapitalize="words" spellcheck="false" maxlength="160" required>
           </div>
 
           <div class="address-field">
@@ -129,7 +130,7 @@
 
           <div class="address-field full">
             <label for="addressNotes">Delivery Notes (Optional)</label>
-            <textarea id="addressNotes" name="notes" placeholder="Landmark, gate instructions, or other helpful details"></textarea>
+            <textarea id="addressNotes" name="notes" placeholder="Landmark, gate instructions, or other helpful details" maxlength="200"></textarea>
           </div>
         </div>
       </form>

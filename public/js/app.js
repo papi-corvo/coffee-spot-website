@@ -30,10 +30,21 @@ const orderStartOverlay = document.getElementById('orderStartOverlay');
   const overlay = document.getElementById('orderStartOverlay');
   const input   = document.getElementById('orderReceiverName');
   const error   = document.getElementById('orderStartError');
-  const NAME_RULE = /^\p{L}[\p{L}\p{M} .'-]{1,59}$/u;   // letters, spaces, . ' -
+  const NAME_RULE = /^\p{L}[\p{L} ]{1,59}$/u;   // letters and single spaces, 2 to 60
   if (!overlay || !input || !error) return;
 
   const clean = () => input.value.replace(/\s+/g, ' ').trim();
+
+  // Filter on the way in: letters and spaces survive, symbols and numbers are
+  // dropped as they are typed or pasted, double spaces collapse, cap is 60.
+  input.addEventListener('input', () => {
+    const next = input.value
+      .replace(/[^\p{L} ]+/gu, '')
+      .replace(/\s+/g, ' ')
+      .replace(/^\s+/, '')
+      .slice(0, 60);
+    if (next !== input.value) input.value = next;
+  });
 
   function fail(msg) {
     error.textContent = msg;
@@ -53,7 +64,7 @@ const orderStartOverlay = document.getElementById('orderStartOverlay');
     }
     if (!NAME_RULE.test(name)) {
       e.stopImmediatePropagation(); e.preventDefault();
-      return fail('Use letters only (2 to 60 characters).');
+      return fail('Use letters and spaces only (2 to 60 characters).');
     }
     input.removeAttribute('aria-invalid');
     error.classList.remove('show');
@@ -62,6 +73,34 @@ const orderStartOverlay = document.getElementById('orderStartOverlay');
 
   input.addEventListener('input', () => input.removeAttribute('aria-invalid'));
 })();
+  /* ---------- delivery form filter: the right characters in each box ---------- */
+  (() => {
+    const fullName = document.getElementById('addressFullName');
+    const street   = document.getElementById('addressStreet');
+    const notes    = document.getElementById('addressNotes');
+    if (!fullName || !street || !notes) return;
+
+    const FULLNAME_BAD = /[^\p{L} ]/gu;              // letters and spaces
+    const STREET_BAD   = /[^\p{L}\p{N} .,#/-]/gu;    // + numbers and , . # / -
+    const NOTES_BAD    = /[^\p{L}\p{N} .,#/()'&-]/gu;
+
+    function scrub(el, bad) {
+      const before = el.value;
+      const after  = before.replace(bad, '').replace(/ {2,}/g, ' ');
+      if (after === before) return;
+
+      const at = el.selectionStart ?? after.length;
+      const lost = before.slice(0, at).length - before.slice(0, at).replace(bad, '').length;
+      el.value = after;
+      const pos = Math.max(0, at - lost);
+      try { el.setSelectionRange(pos, pos); } catch { /* ignore */ }
+    }
+
+    fullName.addEventListener('input', () => scrub(fullName, FULLNAME_BAD));
+    street.addEventListener('input', () => scrub(street, STREET_BAD));
+    notes.addEventListener('input', () => scrub(notes, NOTES_BAD));
+  })();
+
   let orderMethod = '';
   let deliveryAddress = null;
 
@@ -157,11 +196,11 @@ const orderStartOverlay = document.getElementById('orderStartOverlay');
       return false;
     }
     
-    if (!/^[\p{L}][\p{L}\s.'-]*$/u.test(fullName)) {
-      setFieldError(fullNameInput, 'Use letters only (spaces, . - \' allowed).');
-      showOrderError('Full name can only contain letters, spaces, periods, hyphens, and apostrophes.', fullNameInput);
+    if (!/^\p{L}[\p{L} ]{1,79}$/u.test(fullName)) {
+      setFieldError(fullNameInput, 'Use letters and spaces only (2 to 80 characters).');
+      showOrderError('Full name can only contain letters and spaces.', fullNameInput);
       return false;
-    } //just added 11/02/2026 12:35am
+    }
 
     if (!phone) {
   setFieldError(phoneInput, 'Phone number is required.');
@@ -172,6 +211,12 @@ const orderStartOverlay = document.getElementById('orderStartOverlay');
     if (!street) {
       setFieldError(streetInput, 'House, unit, or street is required.');
       showOrderError('Please enter your house, unit, or street.', streetInput);
+      return false;
+    }
+
+    if (!/^[\p{L}\p{N}][\p{L}\p{N} .,#/-]*$/u.test(street)) {
+      setFieldError(streetInput, 'Use letters, numbers, spaces, and , . # / - only.');
+      showOrderError('House, unit, or street can only contain letters, numbers, spaces, and , . # / - .', streetInput);
       return false;
     }
 
