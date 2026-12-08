@@ -262,7 +262,7 @@
       $('cxPaidProviderRow').hidden = true;
     }
 
-        // A settled order is read-only: discount, payment and cash come from the record.
+    // A settled order is read-only: discount, payment and cash come from the record.
     const locked = has && (o.status === 'done' || paid);
     document.querySelectorAll('input[name="cxDiscount"], input[name="cxPayment"], #cxDiscountId, #cxDiscountName, #cxCashIn, #cxRefNo')
       .forEach((el) => { el.disabled = locked; });
