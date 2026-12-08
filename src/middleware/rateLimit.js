@@ -24,7 +24,8 @@ function sweep(now) {
 
 // per-user when the cookie is good, per-IP otherwise
 function userOrIp(req) {
-  const token = req.cookies && req.cookies.auth_token;
+  // Cashier sessions use auth_token, admin sessions use admin_token.
+  const token = req.cookies && (req.cookies.auth_token || req.cookies.admin_token);
   if (token) {
     try {
       const user = jwt.verify(token, process.env.JWT_SECRET);
