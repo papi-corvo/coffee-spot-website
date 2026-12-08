@@ -6,7 +6,7 @@ const menuCache = require('../cache/menu');
 
 function loadMenu() {
   // 1. Get all active menu items
-  const items = db.prepare('SELECT * FROM menu_items').all();
+  const items = db.prepare('SELECT * FROM menu_items WHERE deleted_at IS NULL').all();
 
   // 2. Get all variants (sizes/prices)
   const variants = db.prepare('SELECT * FROM menu_variants').all();

@@ -10,7 +10,7 @@ function resolveLine(line) {
   const { menuItemId, size, options = [] } = line;
 
   // 1. Find the base menu item
-  const item = db.prepare('SELECT * FROM menu_items WHERE id = ? AND active = 1').get(menuItemId);
+  const item = db.prepare('SELECT * FROM menu_items WHERE id = ? AND active = 1 AND deleted_at IS NULL').get(menuItemId);
   if (!item) {
     throw new AppError(`Menu item ${menuItemId} not found or is no longer available.`);
   }
