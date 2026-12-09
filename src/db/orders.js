@@ -7,6 +7,8 @@ const settings = require('./settings');
 const MAX_QTY = 20, MAX_LINES = 50, MAX_CASH_CENTAVOS = 100000000;  // 1 million pesos
 const NAME_RULE = /^\p{L}[\p{L} ]{1,59}$/u;   // receiver name: letters and single spaces, 2 to 60
 const PHONE_RULE = /^09\d{9}$/;
+const DISCOUNT_ID_RULE = /^\d{1,17}$/;                    // PWD / senior ID: up to 17 digits
+const DISCOUNT_NAME_RULE = /^\p{L}[\p{L} ]{0,59}$/u;      // letters and single spaces
 const DELIV_NAME_RULE   = /^\p{L}[\p{L} ]{1,79}$/u;
 const DELIV_STREET_RULE = /^[\p{L}\p{N}][\p{L}\p{N} .,#/-]*$/u;
 const TYPES = { pickup: 'pickup', 'pick-up': 'pickup', 'pick up': 'pickup', delivery: 'delivery' };
@@ -362,12 +364,15 @@ function payOrder(code, { method, tenderedCentavos, walletRef, referenceNo, refe
     if (discountType !== 'regular') {
       const idNumber = clean(discountId, 40);
       if (!idNumber) throw new AppError(`Enter the ${discountType === 'pwd' ? 'PWD' : 'senior citizen'} ID number for the discount.`);
+      if (!DISCOUNT_ID_RULE.test(idNumber)) throw new AppError('The ID number must be 1 to 17 digits, numbers only.');
+      const nameOnId = clean(discountName, 80).replace(/\s+/g, ' ').trim();
+      if (nameOnId && !DISCOUNT_NAME_RULE.test(nameOnId)) throw new AppError('The name on the ID must use letters and spaces only.');
       discount = {
         type: discountType,
         rateBps: totals.rateBps,
         amountCentavos: totals.discCentavos,
         idNumber,
-        nameOnId: clean(discountName, 80) || null,
+        nameOnId: nameOnId || null,
       };
     }
 

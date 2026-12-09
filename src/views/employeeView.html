@@ -33,7 +33,6 @@
       <aside class="cx-panel cx-queue" aria-label="Order queue">
         <header class="cx-panel-head">
           <h2 class="cx-title">Orders</h2>
-          <button type="button" class="cx-btn" id="cxRefreshQueue">Refresh</button>
         </header>
 
         <div class="cx-tabs" role="tablist" aria-label="Order status">
@@ -103,10 +102,10 @@
 
           <div class="cx-id-fields" id="cxIdFields" hidden>
             <label class="cx-field">ID number
-              <input class="cx-input" type="text" id="cxDiscountId" autocomplete="off">
+              <input class="cx-input" type="text" id="cxDiscountId" inputmode="numeric" autocomplete="off" maxlength="17" pattern="[0-9]{1,17}" title="Numbers only, up to 17 digits.">
             </label>
             <label class="cx-field">Name on ID
-              <input class="cx-input" type="text" id="cxDiscountName" autocomplete="off">
+              <input class="cx-input" type="text" id="cxDiscountName" autocomplete="off" maxlength="60" pattern="[A-Za-z .'-]{1,60}" title="Letters and spaces only.">
             </label>
           </div>
         </fieldset>
@@ -127,7 +126,7 @@
 
           <div class="cx-cash-fields" id="cxCashFields">
             <label class="cx-field">Cash received
-              <input class="cx-input" type="number" id="cxCashIn" min="0" step="0.01" inputmode="decimal">
+              <input class="cx-input" type="text" id="cxCashIn" inputmode="decimal" autocomplete="off" maxlength="10" pattern="[0-9]+(\.[0-9]{1,2})?">
             </label>
             <div class="cx-quick" id="cxQuickCash"></div>
             <div class="cx-total-row cx-change"><span>Change</span><strong id="cxChange">₱0.00</strong></div>
