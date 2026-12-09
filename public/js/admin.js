@@ -295,6 +295,34 @@
   }
 
   $('empRole').addEventListener('change', syncEmployeeForm);
+
+  // Type-time restriction for both roles: only the characters NAME_RULE accepts.
+  // A blocked key does nothing, so the field cannot hold a bad name at Save.
+  const NAME_TYPING = /[^\p{L}\p{M} .'-]/gu;
+  const cleanName = (s) => s
+    .replace(NAME_TYPING, '')     // no digits, no symbols typed by mistake
+    .replace(/\s{2,}/g, ' ')      // one space between words
+    .replace(/^[^\p{L}]+/u, '');  // a name always starts with a letter
+  // Clean a field in place and keep the cursor where the user left it.
+  function restrictField(box, cleanFn) {
+    const before = box.value;
+    const at = box.selectionStart === null ? before.length : box.selectionStart;
+    const after = cleanFn(before);
+    if (after === before) return;
+    box.value = after;
+    const pos = Math.min(after.length, cleanFn(before.slice(0, at)).length);
+    box.setSelectionRange(pos, pos);
+  }
+
+  $('empName').addEventListener('input', () => restrictField($('empName'), cleanName));
+
+  // Admin email: no spaces, only the characters an address can hold, lower case.
+  const cleanEmail = (s) => s
+    .replace(/\s+/g, '')
+    .replace(/[^a-z0-9.@_+-]/gi, '')
+    .toLowerCase();
+  $('empEmail').addEventListener('input', () => restrictField($('empEmail'), cleanEmail));
+
     // role cards drive the hidden <select>, so the old logic keeps working
   document.querySelector('.emp-roles').addEventListener('click', (e) => {
     const card = e.target.closest('.emp-role');
