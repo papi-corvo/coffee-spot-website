@@ -104,6 +104,15 @@ const upload = multer({
   fileFilter: fileFilter
 });
 
+// Local date key (YYYY-MM-DD) on the shop's clock.
+// toISOString() gives a UTC date, which is still yesterday for the first 8 hours
+// of a Manila day, so "today" read yesterday's money.
+function localDay(offsetDays = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 // GET: Dashboard Stats
 router.get('/stats', (req, res) => {
   try {
@@ -133,7 +142,7 @@ router.get('/stats', (req, res) => {
     for (let i = 6; i >= 0; i--) {
       const d = new Date();
       d.setDate(d.getDate() - i);
-      const dateStr = d.toISOString().split('T')[0];
+      const dateStr = localDay(-i);
       const dayName = days[d.getDay()];
       
       const dailyGross = db.prepare(`
@@ -153,11 +162,6 @@ router.get('/stats', (req, res) => {
       FROM order_items GROUP BY name ORDER BY count DESC LIMIT 5
     `).all();
     const topItems = topItemsRaw.map(item => [item.name, item.count]);
-
-    const payMixRaw = db.prepare(`
-      SELECT method, COUNT(*) as count FROM payments GROUP BY method
-    `).all();
-    const payMix = payMixRaw.map(p => [p.method.toUpperCase(), p.count]);
 
     const recentOrdersRaw = db.prepare(`
       SELECT o.code as id, o.receiver_name as name, o.order_type as type,
@@ -186,9 +190,10 @@ router.get('/stats', (req, res) => {
 
     res.json({
       week: weekData,
+      salesToday: todaySales / 100,
       ordersToday: todayOrders,
+      openOrders,
       top: topItems,
-      pay: payMix,
       orders: recentOrders,
       refundedToday: refundedToday.total / 100,
       refundCount: refundedToday.count

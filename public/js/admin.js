@@ -130,14 +130,15 @@
   }
 
   function renderOverview(d) {
-    const today = d.week[d.week.length - 1]?.[1] || 0, yesterday = d.week[d.week.length - 2]?.[1] || 0;
+    // Straight from the server: the last bar is a date bucket, not "today".
+    const today = d.salesToday || 0;
+    const yesterday = d.week[d.week.length - 2]?.[1] || 0;
     const delta = yesterday ? Math.round(((today - yesterday) / yesterday) * 100) : 0;
-    const open = d.orders.filter((o) => ['new', 'accepted', 'ready'].includes(o.status)).length;
     $('adStats').innerHTML = [
       ['Sales today', peso(today), `${delta >= 0 ? '▲' : '▼'} ${Math.abs(delta)}% vs yesterday`],
       ['Orders today', d.ordersToday, 'All channels'],
       ['Average order', peso(d.ordersToday ? (today / d.ordersToday) : 0), 'Per order'],
-      ['Open orders', open, 'New, accepted or ready'],
+      ['Open orders', d.openOrders || 0, 'New, accepted or ready'],
       ['Refunded today', peso(d.refundedToday || 0), `${d.refundCount || 0} refund(s)`],
     ].map(([l, v, n]) => `<article class="ad-card ad-stat"><span>${l}</span><strong>${v}</strong><small>${n}</small></article>`).join('');
 
@@ -147,11 +148,6 @@
 
     $('adTopItems').innerHTML = d.top.map(([n, c]) =>
       `<li><span>${esc(n)}</span><b>${c}</b><i style="width:${(c / d.top[0][1]) * 100}%"></i></li>`).join('');
-
-    const total = d.pay.reduce((s, p) => s + p[1], 0) || 1;
-    $('adPayMix').innerHTML =
-      `<div class="ad-mix">${d.pay.map(([n, c], i) => `<i class="ad-mix-${i}" style="width:${(c / total) * 100}%" title="${n}"></i>`).join('')}</div>` +
-      `<ul class="ad-legend">${d.pay.map(([n, c], i) => `<li><i class="ad-mix-${i}"></i>${n}<b>${Math.round((c / total) * 100)}%</b></li>`).join('')}</ul>`;
 
     $('adOrders').innerHTML = '<thead><tr><th>Order</th><th>Name</th><th>Type</th><th>Time</th><th class="ad-num">Total</th><th>Status</th></tr></thead><tbody>' +
       d.orders.map((o) => `<tr><td><b>${esc(o.id)}</b></td><td>${esc(o.name)}</td><td>${esc(o.type)}</td><td>${esc(o.time)}</td>` +
@@ -708,6 +704,10 @@
       menu = await api.menu(); renderMenu();
       await loadLockouts();
       setInterval(loadLockouts, 15000);
+      // Keep the counts live without a Refresh button.
+      setInterval(async () => {
+        try { renderOverview(await api.stats()); } catch (err) { /* keep the last numbers */ }
+      }, 30000);
       show();
     } catch (error) {
       window.location.href = 'admin-login.html';

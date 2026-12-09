@@ -113,8 +113,6 @@
     tab = t.dataset.status; syncTabs(); renderQueue();
   }));
   
-  $('cxRefreshQueue').addEventListener('click', fetchOrders);
-
     function resetCheckout(o) {
     const settled = o.status === 'done';
 
@@ -314,6 +312,36 @@
     if (current) { current.note = e.target.value; } // Local only for now
   });
 
+  // ---------- TYPED INPUT RULES ----------
+  const MAX_ID_DIGITS = 17;
+
+  // ID number: digits only, 17 at most. A paste with letters drops the letters.
+  const cleanId = (v) => String(v).replace(/\D/g, '').slice(0, MAX_ID_DIGITS);
+
+  // Name on ID: letters and single spaces only.
+  const cleanName = (v) => String(v)
+    .replace(/[^\p{L} ]/gu, '')
+    .replace(/ {2,}/g, ' ')
+    .replace(/^ /, '')
+    .slice(0, 60);
+
+  // Cash received: digits, one dot, 2 decimals at most, 7 whole digits at most.
+  const cleanCash = (v) => {
+    const s = String(v).replace(/[^0-9.]/g, '');
+    const [whole, ...rest] = s.split('.');
+    return rest.length ? `${whole.slice(0, 7)}.${rest.join('').slice(0, 2)}` : whole.slice(0, 7);
+  };
+
+  $('cxDiscountId').addEventListener('input', (e) => {
+    const clean = cleanId(e.target.value);
+    if (clean !== e.target.value) e.target.value = clean;
+  });
+
+  $('cxDiscountName').addEventListener('input', (e) => {
+    const clean = cleanName(e.target.value);
+    if (clean !== e.target.value) e.target.value = clean;
+  });
+
   // ---------- TOTALS ----------
   function totals() {
     // Paid orders use the numbers stored with the payment, so a reprint never
@@ -345,7 +373,11 @@
   }
 
   document.querySelectorAll('input[name="cxDiscount"]').forEach((r) => r.addEventListener('change', recalc));
-  $('cxCashIn').addEventListener('input', recalc);
+  $('cxCashIn').addEventListener('input', (e) => {
+    const clean = cleanCash(e.target.value);
+    if (clean !== e.target.value) e.target.value = clean;
+    recalc();
+  });
   $('cxQuickCash').addEventListener('click', (e) => {
     const b = e.target.closest('[data-cash]');
     if (b) { $('cxCashIn').value = b.dataset.cash; recalc(); }
