@@ -499,6 +499,16 @@ function refundOrder(code, { staffId = null, reason = null } = {}) {
     if (db.prepare('SELECT 1 FROM refunds WHERE order_id = ?').get(o.id))
       throw new AppError('This order has already been refunded.', 409);
 
+    // Refund window: 1 hour after this order's payment time.
+    const REFUND_WINDOW_MS = 60 * 60 * 1000;
+    const paidAt = Date.parse(pay.paid_at);
+    if (!Number.isFinite(paidAt) || Date.now() - paidAt > REFUND_WINDOW_MS) {
+      throw new AppError('The 1-hour refund window for this order has closed.', 409);
+    }
+
+    if (db.prepare('SELECT 1 FROM refunds WHERE order_id = ?').get(o.id))
+      throw new AppError('This order has already been refunded.', 409);
+
     db.prepare(`INSERT INTO refunds (order_id, payment_id, amount_centavos, reason, staff_id)
                 VALUES (?, ?, ?, ?, ?)`).run(o.id, pay.id, pay.amount_centavos, why, staffId || null);
 

@@ -238,8 +238,13 @@
     $('cxRejectBtn').disabled = paid;
     // Void keeps its slot so the row never changes shape. On a paid order the same
     // button gives the money back instead of erasing the sale.
-    const refundable = paid && !['voided', 'rejected'].includes(o.status);
-    $('cxVoidBtn').textContent = paid ? 'Refund order' : 'Void order';
+    const REFUND_WINDOW_MS = 60 * 60 * 1000;
+    const paidAtRaw = (o.payment && (o.payment.paidAt || o.payment.paid_at)) || o.paidAt || o.paid_at || '';
+    const paidMs = Date.parse(paidAtRaw);
+    const refundOpen = paid && Number.isFinite(paidMs) && (Date.now() - paidMs) <= REFUND_WINDOW_MS;
+    const refundable = refundOpen && !['voided', 'rejected'].includes(o.status);
+
+    $('cxVoidBtn').textContent = paid ? (refundOpen ? 'Refund order' : 'Refund closed') : 'Void order';
     $('cxVoidBtn').disabled = refundable ? false : !(has && ['new', 'accepted', 'ready'].includes(o.status) && !paid);
     $('cxPrintBtn').disabled = !has || !paid;
 
