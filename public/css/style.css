@@ -3870,6 +3870,26 @@ body.order-setup-active { overflow: hidden; }
   object-fit: cover;
 }
 
+.facebook-page-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  margin-top: .25rem;
+  padding-bottom: .15rem;
+  border-bottom: 1px solid rgba(244, 218, 179, .35);
+  color: var(--caramel-light);
+  font-size: .86rem;
+  font-weight: 700;
+  transition: color var(--transition), border-color var(--transition), transform var(--transition);
+}
+
+.facebook-page-link:hover,
+.facebook-page-link:focus-visible {
+  border-color: var(--caramel);
+  color: var(--white);
+  transform: translateX(3px);
+}
+
 .location-map-link {
   display: inline-flex;
   align-items: center;
